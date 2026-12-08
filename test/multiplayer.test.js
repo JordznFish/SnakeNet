@@ -1,0 +1,191 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const { once } = require('node:events');
+const { test } = require('node:test');
+const { io: connect } = require('socket.io-client');
+const { createGame } = require('../server');
+const bank = require('../questions');
+
+function observe(socket) {
+  const states = [];
+  socket.on('state', state => states.push(state));
+  return {
+    socket,
+    latest: () => states.at(-1),
+    state(predicate) {
+      const buffered = states.find(predicate);
+      if (buffered) return Promise.resolve(buffered);
+      return new Promise((resolve, reject) => {
+        const timeout = setTimeout(() => {
+          socket.off('state', onState);
+          reject(new Error('Expected state did not arrive. Last state: ' + JSON.stringify(states.at(-1))));
+        }, 5000);
+        function onState(state) {
+          if (!predicate(state)) return;
+          clearTimeout(timeout);
+          socket.off('state', onState);
+          resolve(state);
+        }
+        socket.on('state', onState);
+      });
+    },
+    ack: (event, ...args) => socket.timeout(2500).emitWithAck(event, ...args),
+  };
+}
+
+const phase = (name, round) => state => state.phase === name && state.round === round;
+const findPlayer = (state, id) => state.players.find(player => player.id === id);
+
+function checkHiddenAnswer(state) {
+  assert.equal(Object.hasOwn(state, 'result'), false);
+  assert.equal(Object.hasOwn(state, 'correct'), false);
+  assert.equal(Object.hasOwn(state, 'explanation'), false);
+  assert.deepEqual(state.fruits.map(fruit => fruit.letter), ['A', 'B', 'C', 'D']);
+  assert.equal(new Set(state.fruits.map(fruit => fruit.label)).size, 4);
+  assert.equal(new Set(state.fruits.map(fruit => fruit.x + ',' + fruit.y)).size, 4);
+  for (const fruit of state.fruits) assert.deepEqual(Object.keys(fruit).sort(), ['label', 'letter', 'x', 'y']);
+}
+
+function nearestPlayer(state, fruit) {
+  const distance = ({ body: [[x,y]] }) => Math.abs(x - fruit.x) + Math.abs(y - fruit.y);
+  return [...state.players].sort((a, b) => distance(a) - distance(b))[0];
+}
+
+async function steerToFruit(client, round, fruit) {
+  const aligned = await client.state(state =>
+    phase('race', round)(state) && findPlayer(state, client.socket.id).body[0]?.[0] === fruit.x);
+  const [, y] = findPlayer(aligned, client.socket.id).body[0];
+  client.socket.emit('turn', fruit.y < y ? 'up' : 'down');
+}
+
+test('projector and four players complete a server-authoritative five-question match', { timeout: 25000 }, async t => {
+  const { server, io } = createGame({ preview: 250, race: 3250, reveal: 250 });
+  const clients = [];
+  t.after(async () => {
+    for (const client of clients) client.socket.disconnect();
+    await io.close();
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const url = 'http://127.0.0.1:' + server.address().port;
+
+  async function connectClient() {
+    const socket = connect(url, { transports: ['websocket'], forceNew: true, reconnection: false });
+    const client = observe(socket);
+    clients.push(client);
+    await once(socket, 'connect');
+    return client;
+  }
+
+  const [host, ...guests] = await Promise.all(Array.from({ length: 6 }, connectClient));
+  assert.equal((await fetch(url + '/questions.js')).status, 404);
+  assert.equal((await fetch(url + '/server.js')).status, 404);
+
+  const created = await host.ack('create', {});
+  assert.equal(created.id, host.socket.id);
+  const { pin } = await host.state(phase('lobby', 0));
+  assert.match(pin, /^\d{6}$/);
+  const rejected = guests.at(-1);
+  assert.match((await rejected.ack('join', { pin: '000000', name: 'Guest' })).error, /PIN/i);
+
+  assert.equal((await guests[0].ack('join', { pin, name: 'P1' })).id, guests[0].socket.id);
+  host.socket.emit('start');
+  await host.ack('latency');
+  assert.equal(host.latest().phase, 'lobby');
+  for (const [i, guest] of guests.slice(1, 4).entries()) {
+    assert.equal((await guest.ack('join', { pin, name: 'P' + (i + 2) })).id, guest.socket.id);
+  }
+  assert.equal((await host.state(state => phase('lobby', 0)(state) && state.players.length === 4)).players.length, 4);
+  assert.match((await rejected.ack('join', { pin, name: 'P5' })).error, /full/i);
+  assert.equal(rejected.latest(), undefined);
+
+  guests[0].socket.emit('start');
+  await guests[0].ack('latency');
+  assert.equal(guests[0].latest().phase, 'lobby');
+  host.socket.emit('start');
+
+  const scores = new Map(guests.slice(0, 4).map(guest => [guest.socket.id, 0]));
+  const prompts = new Set();
+  const activeClients = [host, ...guests.slice(0, 4)];
+  for (let round = 1; round <= 5; round++) {
+    const preview = await host.state(phase('preview', round));
+    assert.equal(preview.total, 5);
+    checkHiddenAnswer(preview);
+    assert.ok(!prompts.has(preview.prompt));
+    prompts.add(preview.prompt);
+    const [, answer, ...distractorsAndExplanation] = bank.find(([prompt]) => prompt === preview.prompt);
+    const explanation = distractorsAndExplanation.pop();
+    assert.deepEqual(preview.fruits.map(fruit => fruit.label).sort(), [answer, ...distractorsAndExplanation].sort());
+    const correct = preview.fruits.find(fruit => fruit.label === answer);
+
+    if (round === 1) {
+      const first = findPlayer(preview, guests[0].socket.id);
+      guests[0].socket.emit('turn', 'left');
+      guests[0].socket.emit('turn', { toString: null });
+      await guests[0].ack('latency');
+      host.socket.emit('turn', 'up');
+      const moved = await host.state(state => phase('race', round)(state) &&
+        findPlayer(state, first.id).body[0]?.[0] === first.body[0][0] + 1);
+      assert.equal(findPlayer(moved, first.id).body[0][1], first.body[0][1]);
+    }
+
+    const race = await host.state(phase('race', round));
+    checkHiddenAnswer(race);
+
+    let winner;
+    let reward = 0;
+    if (round === 1 || round === 5) {
+      winner = nearestPlayer(preview, correct);
+      const client = guests.find(guest => guest.socket.id === winner.id);
+      await steerToFruit(client, round, correct);
+      reward = round === 5 ? 200 : 100;
+      scores.set(winner.id, scores.get(winner.id) + reward);
+    } else if (round === 2) {
+      const wrong = preview.fruits.find(fruit => fruit.label !== answer);
+      const player = nearestPlayer(preview, wrong);
+      const client = guests.find(guest => guest.socket.id === player.id);
+      await steerToFruit(client, round, wrong);
+      scores.set(player.id, scores.get(player.id) - 30);
+      const penalized = await host.state(state => phase('race', round)(state) &&
+        findPlayer(state, player.id).score === scores.get(player.id));
+      const afterPenalty = findPlayer(penalized, player.id);
+      assert.equal(afterPenalty.body.length, player.body.length - 1);
+      assert.ok(afterPenalty.stunned > penalized.now);
+      const next = await host.state(state => phase('race', round)(state) && state.now > penalized.now);
+      assert.deepEqual(findPlayer(next, player.id).body, afterPenalty.body);
+      assert.equal(penalized.fruits.length, 4);
+
+      // The two snakes in the other row keep moving toward one another.
+      const other = preview.players.find(other =>
+        other.body[0][1] !== player.body[0][1]);
+      const collision = await host.state(state => phase('race', round)(state) &&
+        findPlayer(state, other.id).respawn > state.now);
+      assert.deepEqual(findPlayer(collision, other.id).body, []);
+      const respawned = await host.state(state => phase('race', round)(state) &&
+        state.now > collision.now && findPlayer(state, other.id).body.length > 0);
+      assert.ok(findPlayer(respawned, other.id).body.length < other.body.length);
+      assert.equal(findPlayer(respawned, other.id).score, scores.get(other.id));
+    }
+
+    const result = await host.state(phase('reveal', round));
+    assert.equal(result.result.correct, answer);
+    assert.equal(result.result.letter, correct.letter);
+    assert.equal(result.result.explanation, explanation);
+    assert.equal(result.result.points, reward);
+    assert.equal(result.result.winner, winner?.name);
+    for (const client of activeClients) {
+      const received = await client.state(state => phase('reveal', round)(state) && state.now === result.now);
+      assert.deepEqual(received, result);
+    }
+    for (const player of result.players) assert.equal(player.score, scores.get(player.id));
+  }
+
+  const finished = await host.state(phase('finished', 5));
+  assert.equal(finished.players.length, 4);
+  assert.equal(finished.players.reduce((sum, player) => sum + player.score, 0), 270);
+  assert.equal(finished.fruits, undefined);
+  const playerClosed = once(guests[0].socket, 'closed');
+  host.socket.disconnect();
+  await playerClosed;
+});

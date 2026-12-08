@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101419">
+  <meta name="description" content="SnakeNet is a multiplayer networking quiz race for 2–4 players.">
+  <title>SnakeNet · Networking quiz arena</title>
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/socket.io/socket.io.js"></script>
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="shell masthead-inner">
+      <div class="wordmark"><span class="logo-mark" aria-hidden="true"><i></i><i></i><i></i></span> Snake<span>Net</span></div>
+      <div class="masthead-actions">
+        <span class="connection" id="connection" data-connected="false"><i aria-hidden="true"></i><span>Connecting…</span></span>
+        <button class="button button-small button-quiet" id="leave" type="button" hidden>Leave room</button>
+      </div>
+    </div>
+  </header>
+  <main class="shell">
+    <p class="notice" id="notice" role="status" hidden></p>
+
+    <section id="home" class="home">
+      <div class="intro">
+        <p class="eyebrow">Multiplayer networking quiz</p>
+        <h1>Think fast.<br><em>Race faster.</em></h1>
+        <p class="intro-copy">Steer your snake to the correct answer before anyone else gets there.</p>
+        <div class="demo-field" aria-hidden="true">
+          <canvas id="demo-board" width="960" height="420"></canvas>
+        </div>
+        <p class="match-info"><span><strong>2–4</strong> players</span><span><strong>5</strong> questions</span><span><strong>105s</strong> on the clock</span></p>
+      </div>
+
+      <div class="entry panel">
+        <form id="join-form">
+          <h2>Join a room</h2>
+          <label for="pin">Room PIN</label>
+          <input id="pin" name="pin" inputmode="numeric" autocomplete="off" maxlength="6" pattern="[0-9]{6}" placeholder="6-digit PIN" required>
+          <label for="name">Player name</label>
+          <input id="name" name="name" autocomplete="nickname" maxlength="18" placeholder="Your name" required>
+          <button class="button button-primary" id="join" type="submit" disabled>Join game</button>
+        </form>
+        <div class="host-entry">
+          <h2>Hosting a game?</h2>
+          <p>Open a room on the screen everyone can see.</p>
+          <button class="button button-secondary" id="create" type="button" disabled>Create room</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="lobby" class="lobby" hidden>
+      <div class="section-head">
+        <p class="eyebrow">Game setup</p>
+        <h1>Room lobby</h1>
+      </div>
+      <div class="lobby-grid">
+        <article class="panel room-panel">
+          <p class="eyebrow">Room PIN</p>
+          <p class="room-pin" id="room-pin"></p>
+          <p id="invite-instructions"></p>
+          <div id="invite">
+            <label for="invite-link">Player join link</label>
+            <div class="link-row">
+              <input id="invite-link" type="url" readonly>
+              <button class="button button-secondary" id="copy" type="button">Copy link</button>
+            </div>
+            <p class="hint" id="copy-status" role="status"></p>
+          </div>
+          <p id="local-hint" class="hint" hidden>For phones, open the network address shown in the server terminal on this computer, then create your room there. A localhost link only opens on this device.</p>
+        </article>
+        <article class="panel roster-panel">
+          <div class="panel-head"><h2>Players</h2><span id="lobby-count" class="counter"></span></div>
+          <ul id="roster" class="roster"></ul>
+          <p id="lobby-status" class="hint" role="status"></p>
+          <button class="button button-primary" id="start" type="button" hidden disabled>Start match</button>
+        </article>
+      </div>
+      <div class="rules">
+        <article><strong>Read</strong><p>Each round starts with a 3-second preview.</p></article>
+        <article><strong>Race</strong><p>Steer for the correct fruit. First capture scores 100 points, or 200 on the final question.</p></article>
+        <article><strong>Recover</strong><p>Wrong fruit costs 30 points and pauses your snake. Crash and you’ll respawn.</p></article>
+      </div>
+    </section>
+
+    <section id="game" hidden>
+      <div class="game-header">
+        <p id="round-label" class="eyebrow"></p>
+        <div class="clock"><span id="phase" aria-live="polite"></span><span id="timer" class="timer" aria-label="Seconds remaining"></span></div>
+      </div>
+      <h1 id="question" class="question"></h1>
+      <div class="game-grid">
+        <div class="arena">
+          <div class="board-frame">
+            <canvas id="board" width="960" height="660" role="img" aria-label="Live SnakeNet arena showing snakes and lettered answer fruits"></canvas>
+          </div>
+          <div class="arena-footer">
+            <p id="arena-status" class="arena-status" role="status"></p>
+            <p id="game-pin" class="game-pin"></p>
+          </div>
+        </div>
+
+        <div class="answers-region">
+          <div id="answers" class="answers" aria-label="Answer fruits"></div>
+          <div id="reveal" class="reveal" aria-live="polite" hidden>
+            <strong id="revealed-answer"></strong>
+            <p id="result"></p>
+            <p id="explanation"></p>
+          </div>
+        </div>
+
+        <div id="controller" class="controller panel" hidden>
+          <div>
+            <p id="player-status" class="player-status" role="status"></p>
+            <p class="hint">Touch the arrows, or use arrow keys or WASD.</p>
+          </div>
+          <div class="dpad" role="group" aria-label="Steer your snake">
+            <button class="direction up" type="button" data-direction="up" aria-label="Steer up">↑</button>
+            <button class="direction left" type="button" data-direction="left" aria-label="Steer left">←</button>
+            <button class="direction down" type="button" data-direction="down" aria-label="Steer down">↓</button>
+            <button class="direction right" type="button" data-direction="right" aria-label="Steer right">→</button>
+          </div>
+        </div>
+
+        <div class="scores panel">
+          <div class="panel-head"><h2>Leaderboard</h2><span class="counter">Points</span></div>
+          <ol id="scores" class="rank-list"></ol>
+        </div>
+      </div>
+    </section>
+
+    <section id="finished" class="finished" hidden>
+      <p class="eyebrow">Match complete</p>
+      <h1>Final leaderboard</h1>
+      <p id="winner" class="winner"></p>
+      <div class="panel final-panel"><ol id="final-scores" class="rank-list"></ol></div>
+      <div class="finish-actions">
+        <button id="replay" class="button button-primary" type="button" hidden>Play again</button>
+        <button id="done" class="button button-quiet" type="button">Return to start</button>
+      </div>
+      <p class="hint" id="replay-status"></p>
+    </section>
+
+    <footer class="footer">
+      <span>SnakeNet Beta</span>
+      <details id="inspector">
+        <summary>Network <span id="rtt" class="rtt">—</span></summary>
+        <p><strong>App round trip</strong><span id="transport">—</span></p>
+        <small>Time from a client ping to the server’s reply. The server advances the arena every 125 ms.</small>
+      </details>
+    </footer>
+  </main>
+</body>
+</html>
+
