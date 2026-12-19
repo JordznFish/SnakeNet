@@ -181,19 +181,37 @@ function renderAnswers() {
   }));
 }
 
+function renderSkill(player) {
+  const button = byId('skill');
+  const active = ['skills', 'race'].includes(state.phase);
+  const kind = player.skill || (player.double ? 'gold' : player.boostedUntil > state.now ? 'speed' : 'star');
+  const names = { shell: 'Ricochet', speed: 'Speed ×2', gold: 'Points ×2', star: player.used ? 'Used' : player.collected ? 'Lost' : 'No skill' };
+  const hints = { shell: 'Stun for 2s', speed: 'Boost for 1s', gold: 'Next correct answer' };
+  button.disabled = !player.skill || !active || !player.body.length || player.stunned > state.now;
+  setText('skill-name', names[kind]);
+  setText('skill-key', player.skill ? (button.disabled ? 'On hold' : 'Space / Tap') :
+    player.double ? 'Next correct' : kind === 'speed' ? 'Active' : state.round ? '—' : 'One per match');
+  button.title = hints[kind] || (player.used ? 'Skill already used' : 'Grab another star to reroll');
+  const c = byId('skill-icon').getContext('2d');
+  c.clearRect(0, 0, 80, 80);
+  c.globalAlpha = kind === 'star' ? .4 : 1;
+  drawToken(c, kind, 40, 40, 80);
+}
+
 function renderGame() {
-  const phaseNames = { preview: 'Read', race: 'Race', reveal: 'Reveal' };
-  const phaseKey = state.round + ':' + state.phase + ':' + state.fruits.length;
+  const phaseNames = { ready: 'Ready', skills: 'Collect', preview: 'Read', race: 'Race', reveal: 'Reveal' };
+  const phaseKey = state.round + ':' + state.phase + ':' + state.fruits?.length;
   const player = state.players.find(p => p.id === identity.id);
   const result = state.result;
   document.body.dataset.role = identity.role;
-  setText('round-label', 'Question ' + state.round + ' / ' + state.total + (state.reward === 200 ? ' · Double points' : ''));
+  setText('round-label', !state.round ? 'Star rush' : 'Question ' + state.round + ' / ' + state.total + (state.reward === 200 ? ' · Double points' : ''));
   setText('phase', phaseNames[state.phase]);
-  setText('question', state.prompt);
+  setText('question', state.prompt ?? 'Grab a star. Steal another to reroll!');
   setText('game-pin', 'Room ' + state.pin);
-  setText('arena-status', state.event || {preview:'Plan your route.', race:'Catch the correct fruit.', reveal:'Answer revealed.'}[state.phase]);
+  setText('arena-status', state.event || {ready:'Plan your route to a star.', skills: player?.used ? 'Steal stars to deny rivals. No extra uses!' : 'One slot. Use Space or tap once per match. Crashing loses your skill.', preview:'Plan your route.', race:'Catch the correct fruit.', reveal:'Answer revealed.'}[state.phase]);
   byId('controller').hidden = !player;
   if (player) {
+    renderSkill(player);
     const condition = player.respawn > state.now ? ' · Respawning' : player.stunned > state.now ? ' · Paused' : '';
     byId('player-status').style.color = player.color;
     setText('player-status', player.name + ' · ' + player.score + ' points' + condition);
@@ -206,7 +224,8 @@ function renderGame() {
   }
   if (seen !== phaseKey) {
     seen = phaseKey;
-    renderAnswers();
+    if (state.fruits) renderAnswers();
+    else byId('answers').innerHTML = '<p>🐚 Ricochet · Stun for 2s</p><p>🍄 Red · Double speed for 1s</p><p>✨ Gold · Double your next correct score</p>';
     byId('reveal').hidden = !result;
     if (result) {
       setText('revealed-answer', result.letter + ' · ' + result.correct);
@@ -247,7 +266,7 @@ setInterval(clock, 100);
 
 function canSteer() {
   return socket.connected && state?.players.some(player => player.id === identity?.id && player.online) &&
-    ['race', 'preview'].includes(state?.phase);
+    ['ready', 'skills', 'race', 'preview'].includes(state?.phase);
 }
 
 const directionButtons = [...document.querySelectorAll('[data-direction]')];
@@ -259,13 +278,51 @@ for (const button of directionButtons) {
     if (event.detail === 0 && canSteer()) socket.emit('turn', button.dataset.direction);
   });
 }
+byId('skill').onclick = () => socket.emit('useSkill');
 const keys = { ArrowUp:'up', ArrowDown:'down', ArrowLeft:'left', ArrowRight:'right', w:'up', s:'down', a:'left', d:'right' };
 document.addEventListener('keydown', event => {
+  if (event.code === 'Space' && activeScreen === 'game') {
+    event.preventDefault();
+    if (!event.repeat) byId('skill').click();
+    return;
+  }
   const direction = keys[event.key] ?? keys[event.key.toLowerCase()];
   if (!direction || !canSteer() || event.ctrlKey || event.metaKey || event.altKey) return;
   event.preventDefault();
   if (!event.repeat) socket.emit('turn', direction);
 });
+
+function drawToken(c, kind, x, y, size) {
+  c.save();
+  c.translate(x, y);
+  c.scale(size / 32, size / 32);
+  c.lineWidth = 1.5;
+  c.strokeStyle = '#102026';
+  c.lineJoin = 'round';
+  function shape(path, color) {
+    const outline = new Path2D(path);
+    c.fillStyle = color;
+    c.fill(outline);
+    c.stroke(outline);
+  }
+  if (kind === 'star') {
+    shape('M0 -15 L4 -5 15 -4 7 3 9 14 0 8 -9 14 -7 3 -15 -4 -4 -5 Z', '#ffc345');
+    shape('M0 -9 L3 -2 8 -2 0 4 -6 -2 -3 -2 Z', '#fff3bc');
+  } else if (kind === 'shell') {
+    shape('M-14 6 Q-12 -13 0 -13 Q12 -13 14 6 Z', '#50dfca');
+    shape('M-6 -6 L0 -10 6 -6 4 2 -4 2 Z', '#168781');
+    shape('M-15 5 Q0 1 15 5 L13 10 Q0 14 -13 10 Z', '#dbfff0');
+  } else {
+    shape('M-5 -2 L5 -2 Q12 14 0 14 Q-12 14 -5 -2', '#fff3d7');
+    shape('M-14 2 C-15 -19 15 -19 14 2 Q0 6 -14 2', kind === 'speed' ? '#ff504e' : '#ffc438');
+    c.fillStyle = '#fff';
+    c.font = 'bold 12px system-ui';
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillText(kind === 'speed' ? '»' : '×2', 0, -4);
+  }
+  c.restore();
+}
 
 function draw(canvas, frame) {
   const c = canvas.getContext('2d');
@@ -281,7 +338,7 @@ function draw(canvas, frame) {
   c.stroke();
 
   for (const player of frame.players) {
-    c.fillStyle = player.color;
+    c.fillStyle = player.stunned > frame.now ? '#fff19a' : player.color;
     player.body.forEach(([x,y], i) => {
       c.globalAlpha = i === 0 ? 1 : .63;
       c.beginPath();
@@ -297,6 +354,7 @@ function draw(canvas, frame) {
     }
   }
 
+  for (const star of frame.stars ?? []) drawToken(c, 'star', (star.x+.5)*step, (star.y+.5)*step, step);
   for (const fruit of frame.fruits ?? []) {
     const x = (fruit.x + .5)*step;
     const y = (fruit.y + .5)*step;
@@ -323,6 +381,7 @@ function draw(canvas, frame) {
     c.fillStyle = highlighted;
     c.fillText(label, x, y - 33, pill - 12);
   }
+  for (const shell of frame.shells ?? []) drawToken(c, 'shell', (shell.x+.5)*step, (shell.y+.5)*step, step);
 }
 
 draw(byId('demo-board'), {

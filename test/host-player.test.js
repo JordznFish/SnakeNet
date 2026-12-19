@@ -14,7 +14,7 @@ class FakeIO extends EventEmitter {
   to() {
     return {
       emit: (event, data) => {
-        if (event === 'state') this.states.push(data);
+        if (event === 'state') this.states.push(structuredClone(data));
       },
     };
   }
@@ -101,15 +101,152 @@ test('room creator is the first player and can steer', async t => {
   host.emit('start');
   const preview = io.states.at(-1);
   const startingHost = preview.players.find(player => player.id === host.id);
-  assert.equal(preview.phase, 'preview');
+  assert.equal(preview.phase, 'ready');
   assert.deepEqual(startingHost.body[0], [5, 5]);
 
   host.emit('turn', 'up');
   const moved = await waitFor(() => io.states.find(state => {
-    // The first upward step can capture the correct fruit and immediately reveal it.
-    if (state.phase !== 'race' && state.phase !== 'reveal') return false;
+    // Players can queue a turn during the opening countdown.
+    if (state.phase !== 'skills') return false;
     const player = state.players.find(candidate => candidate.id === host.id);
     return player?.body[0]?.[1] < startingHost.body[0][1] && player.body[0][0] === startingHost.body[0][0];
   }));
   assert.ok(moved.players.some(player => player.id === host.id));
+});
+
+function skillMatch(t, skill, count = 2) {
+  t.mock.timers.enable({ apis: ['Date', 'setInterval'], now: 10000 });
+  const { createGame } = loadGameWithoutInstalledPackages();
+  const { server, io } = createGame({
+    preview: 125, rollSkill: typeof skill === 'function' ? skill : () => skill,
+    pickFruitCell: cells => cells.find(c => [10,21].includes(c.x) && [3,18].includes(c.y)) ?? cells[0],
+  });
+  t.after(() => server.emit('close'));
+  const state = () => io.states.at(-1);
+  function tick(steps = 1) {
+    for (let i = 0; i < steps; i++) t.mock.timers.tick(125);
+  }
+  const clients = Array.from({ length: count }, (_, i) => {
+    const socket = new FakeSocket('P' + i);
+    io.emit('connection', socket);
+    emitWithAck(socket, i ? 'join' : 'create', { name: socket.id, pin: state()?.pin });
+    return socket;
+  });
+  clients[0].emit('start');
+  tick();
+  assert.equal(state().phase, 'skills');
+  assert.equal(state().stars.length, count);
+  tick(5);
+  // Keep the idle guest out of the host's vertical path and off its own star.
+  if (count === 2) clients[1].emit('turn', 'down');
+  return { clients, state, tick };
+}
+
+test('all pickups end star rush early, gold doubles only the next correct score', t => {
+  const { clients, state, tick } = skillMatch(t, 'gold', 4);
+  clients.forEach((s, i) => s.emit('turn', ['down', 'up', 'down', 'up'][i]));
+  tick(2);
+  assert.equal(state().phase, 'preview');
+  assert.equal(state().round, 1);
+  assert.deepEqual(state().stars, []);
+  assert.ok(state().players.every(p => p.skill === 'gold'));
+  const answer = require('../questions').find(q => q[0] === state().prompt)[1];
+  const fruit = state().fruits.find(f => f.label === answer);
+  const i = state().players.findIndex(p =>
+    Math.abs(p.body[0][0] - fruit.x) === 5 && Math.abs(p.body[0][1] - fruit.y) === 2);
+  clients[i].emit('useSkill');
+  assert.equal(state().players[i].skill, 'gold');
+  tick();
+  clients[i].emit('useSkill');
+  assert.equal(state().players[i].double, true);
+  tick(5);
+  clients[i].emit('turn', fruit.y === 3 ? 'up' : 'down');
+  tick(2);
+  assert.equal(state().result.points, 200);
+  assert.equal(state().players[i].score, 200);
+  assert.equal(state().players[i].double, false);
+  tick(24);
+  assert.equal(state().round, 2);
+  assert.equal(state().players[(i+1)%4].skill, 'gold');
+});
+
+for (const useFirst of [false, true]) {
+  test(useFirst ? 'stealing after use does not refill the slot' : 'stealing the last star rerolls the held skill', t => {
+    const rolls = ['gold', 'shell'];
+    const { clients: [host], state, tick } = skillMatch(t, () => rolls.shift());
+    host.emit('turn', 'down');
+    tick(2);
+    assert.equal(state().players[0].skill, 'gold');
+    assert.deepEqual(state().stars, [{ x: 21, y: 14 }]);
+    if (useFirst) host.emit('useSkill');
+    host.emit('turn', 'right');
+    tick(11);
+    host.emit('turn', 'down');
+    tick(7);
+    assert.equal(state().phase, 'preview');
+    assert.deepEqual(state().stars, []);
+    assert.equal(state().players[1].collected, false);
+    assert.equal(state().players[0].skill, useFirst ? null : 'shell');
+    tick();
+    host.emit('useSkill');
+    assert.equal(state().shells.length, useFirst ? 0 : 1);
+    assert.equal(state().players[0].double, useFirst);
+  });
+}
+
+test('death removes the held skill and a timeout clears remaining stars', t => {
+  const { clients: [host], state, tick } = skillMatch(t, 'shell');
+  host.emit('turn', 'down');
+  tick(2);
+  assert.equal(state().players[0].skill, 'shell');
+  tick(15);
+  const p = state().players[0];
+  assert.equal(p.skill, null);
+  assert.equal(p.collected, true);
+  assert.deepEqual(p.body, []);
+  host.emit('useSkill');
+  tick(18);
+  assert.equal(state().phase, 'preview');
+  assert.deepEqual(state().stars, []);
+  assert.deepEqual(state().shells, []);
+});
+
+test('a single shell bounces, stuns for two seconds and persists into questions', t => {
+  const { clients: [host], state, tick } = skillMatch(t, 'shell');
+  host.emit('turn', 'down');
+  tick(2);
+  host.emit('useSkill');
+  host.emit('useSkill');
+  tick(7);
+  assert.deepEqual(state().shells, [{ x: 10, y: 21 }]);
+  tick(3);
+  assert.equal(state().shells[0].y, 15);
+  assert.equal(state().players[0].stunned - state().now, 2000);
+  const body = state().players[0].body;
+  tick(15);
+  assert.deepEqual(state().players[0].body, body);
+  tick();
+  assert.notDeepEqual(state().players[0].body, body);
+  tick(7);
+  assert.equal(state().phase, 'preview');
+  assert.equal(state().shells.length, 1);
+});
+
+test('speed lasts one second and cannot be triggered twice', t => {
+  const { clients: [host], state, tick } = skillMatch(t, 'speed');
+  host.emit('turn', 'down');
+  tick(2);
+  host.emit('turn', 'right');
+  t.mock.timers.tick(1);
+  host.emit('useSkill');
+  const until = state().players[0].boostedUntil;
+  assert.equal(until - state().now, 1000);
+  t.mock.timers.tick(124);
+  tick(3);
+  host.emit('useSkill');
+  assert.equal(state().players[0].boostedUntil, until);
+  tick(4);
+  assert.deepEqual(state().players[0].body[0], [26, 7]);
+  tick();
+  assert.deepEqual(state().players[0].body[0], [27, 7]);
 });

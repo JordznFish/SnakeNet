@@ -31,7 +31,7 @@
         <div class="demo-field" aria-hidden="true">
           <canvas id="demo-board" width="960" height="420"></canvas>
         </div>
-        <p class="match-info"><span><strong>2–4</strong> players</span><span><strong>5</strong> questions</span><span><strong>105s</strong> on the clock</span></p>
+        <p class="match-info"><span><strong>2–4</strong> players</span><span><strong>1</strong> star rush</span><span><strong>10</strong> questions</span></p>
       </div>
 
       <div class="entry panel">
@@ -81,7 +81,7 @@
         </article>
       </div>
       <div class="rules">
-        <article><strong>Read</strong><p>Each round starts with a 3-second preview.</p></article>
+        <article><strong>Star rush</strong><p>Grab stars for 5 seconds. Each star rerolls your unused skill. Press Space or tap to use it once per match.</p></article>
         <article><strong>Race</strong><p>Steer for the correct fruit. First capture scores 100 points, or 200 on the final question.</p></article>
         <article><strong>Recover</strong><p>Wrong fruit costs 30 points and pauses your snake. Crash and you’ll respawn.</p></article>
       </div>
@@ -90,7 +90,12 @@
     <section id="game" hidden>
       <div class="game-header">
         <p id="round-label" class="eyebrow"></p>
-        <div class="clock"><span id="phase" aria-live="polite"></span><span id="timer" class="timer" aria-label="Seconds remaining"></span></div>
+        <div class="clock"><span id="phase" aria-live="polite"></span><span id="timer" class="timer" aria-label="Seconds remaining"></span>
+          <button id="skill" type="button" aria-keyshortcuts="Space" disabled>
+            <canvas id="skill-icon" width="80" height="80" aria-hidden="true"></canvas>
+            <span><strong id="skill-name"></strong><small id="skill-key"></small></span>
+          </button>
+        </div>
       </div>
       <h1 id="question" class="question"></h1>
       <div class="game-grid">
