@@ -60,7 +60,14 @@ async function steerToFruit(client, round, fruit) {
 }
 
 test('playing host and three guests complete a server-authoritative five-question match', { timeout: 25000 }, async t => {
-  const { server, io } = createGame({ preview: 250, race: 3250, reveal: 250 });
+  // Keep the scripted steering routes reachable while exercising the placement rules.
+  function pickFruitCell(cells) {
+    const x = cells[0].x < 16 ? 10 : 21;
+    const y = cells[0].y < 11 ? 3 : 18;
+    return cells.find(c => c.x === x && c.y === y) ??
+      cells.find(c => c.x === x && c.y === y + 1);
+  }
+  const { server, io } = createGame({ preview: 250, race: 3250, reveal: 250, pickFruitCell });
   const clients = [];
   t.after(async () => {
     for (const client of clients) client.socket.disconnect();
@@ -111,10 +118,15 @@ test('playing host and three guests complete a server-authoritative five-questio
   const scores = new Map(activePlayers.map(client => [client.socket.id, 0]));
   const prompts = new Set();
   const activeClients = activePlayers;
+  let previous = [];
   for (let round = 1; round <= 5; round++) {
     const preview = await host.state(phase('preview', round));
     assert.equal(preview.total, 5);
     checkHiddenAnswer(preview);
+    for (const fruit of preview.fruits) {
+      assert.ok(!previous.some(f => f.x === fruit.x && f.y === fruit.y));
+    }
+    previous = preview.fruits;
     assert.ok(!prompts.has(preview.prompt));
     prompts.add(preview.prompt);
     const [, answer, ...distractorsAndExplanation] = bank.find(([prompt]) => prompt === preview.prompt);
@@ -166,7 +178,12 @@ test('playing host and three guests complete a server-authoritative five-questio
       assert.ok(afterPenalty.stunned > penalized.now);
       const next = await host.state(state => phase('race', round)(state) && state.now > penalized.now);
       assert.deepEqual(findPlayer(next, player.id).body, afterPenalty.body);
-      assert.equal(penalized.fruits.length, 4);
+      const remaining = preview.fruits.filter(f => f.letter !== wrong.letter);
+      for (const participant of activeClients) {
+        const updated = await participant.state(state => state.now === penalized.now && phase('race', round)(state));
+        assert.deepEqual(updated.fruits, remaining);
+      }
+      assert.deepEqual(next.fruits, remaining);
 
       // The two snakes in the other row keep moving toward one another.
       const other = preview.players.find(other =>
