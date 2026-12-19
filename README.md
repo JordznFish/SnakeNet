@@ -31,6 +31,14 @@ The first install downloads the dependencies. The game runs over your local netw
 - A wrong answer costs 30 points, one segment, and a one-second pause. The wrong fruit disappears for everyone for the rest of the round. A collision removes two segments and starts a short respawn. Minimum length is two.
 - The leaderboard ranks players by total points. Equal scores share a place.
 
+## Network Monitor
+
+During play, expand or collapse Network Monitor below the leaderboard. It opens by default on desktop and starts collapsed on screens up to 760 pixels wide.
+
+- Each browser probes the server once per second. RTT measures the time to receive the Socket.IO acknowledgement. Jitter is the absolute difference between consecutive RTT samples. The chart shows the last 30 seconds.
+- The leaderboard shows each player's previous reported RTT, which can lag the local reading by a second. Green means under 50 ms, amber means 50–149 ms, and red means 150 ms or more. Missing, offline or stale readings show a dash.
+- Upload and download count Socket.IO message bytes in decimal KB/s, excluding transport headers. Transport shows the active connection type. Tick rate is the server's configured target, independent of the browser's frame rate.
+
 ## Five-minute demo
 
 Create the room and join from two devices or tabs. Start and narrate one wrong-fruit penalty, one correct capture, and a collision if it occurs. Point out the live RTT readout, which measures how long an application message takes to get an acknowledgement from the server. Close with the answer reveal and final leaderboard.

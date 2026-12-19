@@ -93,12 +93,13 @@ input::placeholder { color: #91a6a0; }
 .timer { font: 750 1.3rem ui-monospace, monospace; background: #233a36; color: var(--green); border-radius: 7px; min-width: 3.25rem; text-align: center; padding: .35rem; }
 .timer.urgent { color: var(--amber); background: #38291e; }
 .question { font-size: clamp(1.45rem, 3vw, 2.65rem); margin: .45rem 0 1rem; }
-.game-grid { display: grid; grid-template-columns: minmax(0, 2.65fr) minmax(0, 1fr); grid-template-areas: "arena answers" "arena scores" "controller scores"; gap: .8rem 1rem; align-items: start; }
+.game-grid { display: grid; grid-template-columns: minmax(0, 2.5fr) minmax(310px, 1fr); grid-template-rows: auto 1fr; grid-template-areas: "arena sidebar" "controller sidebar"; gap: .8rem 1rem; align-items: start; }
+.sidebar { grid-area: sidebar; display: grid; gap: .75rem; min-width: 0; grid-template-columns: minmax(0,1fr); }
 .arena { grid-area: arena; min-width: 0; }
 .board-frame { width: min(100%, 78vh); width: min(100%, 78svh); }
 .arena-footer { padding: .35rem .1rem 0; font-size: .88rem; }
 .game-pin { flex: none; }
-.answers-region { grid-area: answers; min-width: 0; }
+.answers-region { min-width: 0; }
 .answers { display: grid; gap: .45rem; }
 .answer { display: flex; align-items: center; gap: .55rem; background: var(--panel); border: 1px solid var(--line); padding: .55rem; border-radius: 8px; overflow-wrap: anywhere; }
 .answer b { display: grid; place-items: center; flex: 0 0 1.6rem; height: 1.6rem; border-radius: 5px; color: #221b14; background: var(--amber); }
@@ -107,7 +108,35 @@ input::placeholder { color: #91a6a0; }
 .reveal { background: #18342c; border: 1px solid #3f6e60; border-radius: 9px; margin-top: .55rem; padding: .75rem; }
 .reveal strong { color: var(--green); }
 .reveal p { color: var(--mute); margin-top: .25rem; line-height: 1.35; }
-.scores { grid-area: scores; padding: .85rem; }
+.scores, .monitor { padding: .75rem .85rem; }
+.scores .rank-list { margin-top: .25rem; }
+.scores li { padding-block: .38rem; gap: .4rem; }
+.scores strong { min-width: 3ch; text-align: right; font-variant-numeric: tabular-nums; }
+.ping { color: var(--mute); font: .8rem ui-monospace, monospace; white-space: nowrap; }
+[data-quality="good"] { color: var(--green); }
+[data-quality="fair"] { color: #ffce70; }
+[data-quality="slow"] { color: #ff9696; }
+.monitor { font-variant-numeric: tabular-nums; }
+.monitor summary { font-weight: 750; cursor: pointer; }
+.monitor summary::marker { color: var(--green); }
+#net-rtt { float: right; }
+.net-chart { background: #0b191b; padding: .4rem .55rem; border-radius: .55rem; margin: .65rem 0; }
+.net-caption, .net-metrics div { display: flex; justify-content: space-between; gap: .25rem; }
+.net-caption, .monitor small { font-size: .72rem; color: var(--mute); }
+.net-metrics { display: grid; grid-template-columns: 1fr 1fr; gap: .45rem .85rem; margin: 0 0 .5rem; font-size: .8rem; }
+.net-metrics dt { color: var(--mute); }
+.net-metrics dd { margin: 0; font-weight: 650; }
+.net-metrics div:nth-child(n+5) { grid-column: 1 / -1; }
+@media (min-width: 761px) and (max-height: 850px) {
+  .sidebar { gap: .45rem; }
+  .sidebar .answers { gap: .25rem; }
+  .sidebar .answer { padding: .22rem .45rem; font-size: .9rem; }
+  .sidebar .answer b { height: 1.35rem; }
+  .scores, .monitor { padding: .55rem .75rem; }
+  .scores li { padding-block: .22rem; font-size: .9rem; }
+  .net-chart { margin: .4rem 0; padding-block: .25rem; }
+  .net-metrics { row-gap: .22rem; margin-bottom: .25rem; }
+}
 .controller { grid-area: controller; display: flex; align-items: center; justify-content: space-between; gap: .75rem; padding: .65rem .9rem; }
 .player-status { font-weight: 800; overflow-wrap: anywhere; }
 .dpad { display: grid; grid-template: repeat(2, 44px) / repeat(3, 48px); gap: 3px; }
@@ -133,7 +162,7 @@ input::placeholder { color: #91a6a0; }
   .intro h1 { font-size: clamp(2.8rem, 9.5vw, 4.65rem); }
   .demo-field { display: none; }
   .rules { grid-template-columns: 1fr; gap: .6rem; }
-  .game-grid { grid-template-columns: 1fr; grid-template-areas: "arena" "controller" "answers" "scores"; }
+  .game-grid { grid-template-columns: minmax(0,1fr); grid-template-rows: auto; grid-template-areas: "arena" "controller" "sidebar"; }
   .answers { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .answer { font-size: .9rem; }
   #game { padding-top: .65rem; }
