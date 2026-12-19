@@ -1,6 +1,6 @@
 # SnakeNet
 
-SnakeNet is a multiplayer networking quiz for a projector and 2–4 players. Each answer is a fruit on the board. Steer your snake to the correct fruit before anyone else gets there.
+SnakeNet is a multiplayer networking quiz for 2–4 players. Each answer is a fruit on the board. Steer your snake to the correct fruit before anyone else gets there.
 
 ## Launch
 
@@ -11,9 +11,9 @@ npm ci
 npm start
 ```
 
-1. On the projector computer, open http://localhost:3000 and choose **Create room**. For a shareable link on the same Wi-Fi, open the LAN address printed under **Players** in the terminal before creating the room.
-2. Ask players on the same Wi-Fi to open that LAN address on their phones or laptops. They enter their names and the six-digit room PIN. For a one-computer rehearsal, use two extra tabs at http://localhost:3000.
-3. Keep the host tab open and start when at least two players have joined. Players use the direction pad, arrow keys, or WASD. The projector host does not occupy a player slot.
+1. On the host computer, open http://localhost:3000, enter a player name, and choose **Create room**. The host becomes the first player. For a shareable link on the same Wi-Fi, open the LAN address printed under **Players** in the terminal before creating the room.
+2. Ask the other players on the same Wi-Fi to open that LAN address on their phones or laptops. They enter their names and the six-digit room PIN. For a one-computer rehearsal, use one extra tab at http://localhost:3000.
+3. Keep the host tab open and start when at least one other player has joined. Everyone, including the host, uses the direction pad, arrow keys, or WASD.
 
 The first install downloads the dependencies. The game runs over your local network after installation. If a phone cannot connect, check that it uses the same Wi-Fi, that Windows Firewall allows Node.js on the private network, and that Wi-Fi client isolation is off. No public address is included. Rooms live in memory and end when the host disconnects. If a player loses their connection during a match, they can rejoin a newly created room.
 
@@ -38,4 +38,5 @@ npm test
 The multiplayer suite runs a real HTTP and Socket.IO server with separate clients. The browser handles rendering and sends steering inputs. Node.js computes movement, crashes, and points eight times per second. Clients receive the four answer labels, with the answer key and explanation released during reveal.
 
 Edit `questions.js` to change the bank. Each row contains the prompt, correct answer, three distinct distractors, and a brief explanation. Starter references include [IPv4 routing](https://www.rfc-editor.org/rfc/rfc1812.html), [DNS](https://www.rfc-editor.org/rfc/rfc1034.html), [AAAA records](https://www.rfc-editor.org/rfc/rfc3596.html), [TCP](https://www.rfc-editor.org/rfc/rfc9293.html), [DHCP](https://www.rfc-editor.org/rfc/rfc2131.html), [Ethernet switching](https://www.cisco.com/c/en/us/support/docs/lan-switching/ethernet/12006-chapter22.html), [CIDR](https://www.rfc-editor.org/rfc/rfc4632.html), [private IPv4 ranges](https://www.rfc-editor.org/rfc/rfc1918.html), [round-trip delay](https://www.rfc-editor.org/rfc/rfc2681.html), [ARP](https://www.rfc-editor.org/rfc/rfc826.html), and [HTTPS](https://www.rfc-editor.org/rfc/rfc9110.html#section-4.2.2).
+
 

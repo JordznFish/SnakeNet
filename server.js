@@ -161,14 +161,17 @@ function createGame({ preview = 3000, race = 15000, reveal = 3000, questions = b
     function alreadyInRoom() {
       return room && rooms.get(room.pin) === room;
     }
-    socket.on('create', (_, ack) => {
+    socket.on('create', (data, ack) => {
       if (typeof ack !== 'function') return;
       if (alreadyInRoom()) return ack({ error: 'You already have a room.' });
       if (rooms.size >= 100) return ack({ error: 'The server has reached its room limit.' });
+      const name = typeof data?.name === 'string' && data.name.trim();
+      if (!name || name.length > 18) return ack({ error: 'Enter a name of 1–18 characters.' });
       let pin;
       do { pin = String(randomInt(100000, 1000000)); } while (rooms.has(pin));
       room = { pin, host: socket.id, players: new Map(), phase: 'lobby', index: -1 };
-      player = undefined;
+      player = { id: socket.id, name, slot: 0, color: COLORS[0], score: 0, length: 3, body: [], online: true };
+      room.players.set(player.id, player);
       rooms.set(pin, room);
       socket.join(pin);
       ack({ id: socket.id });
@@ -245,3 +248,4 @@ if (require.main === module) {
   });
 }
 module.exports = { createGame };
+

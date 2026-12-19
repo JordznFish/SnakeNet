@@ -61,7 +61,7 @@ function enter(event, data, role) {
   });
 }
 
-byId('create').onclick = () => enter('create', {}, 'host');
+byId('create').onclick = () => enter('create', { name: byId('host-name').value.trim() }, 'host');
 byId('join-form').onsubmit = event => {
   event.preventDefault();
   enter('join', { pin: byId('pin').value.trim(), name: byId('name').value.trim() }, 'player');
@@ -246,7 +246,8 @@ function clock() {
 setInterval(clock, 100);
 
 function canSteer() {
-  return socket.connected && identity?.role === 'player' && ['race', 'preview'].includes(state?.phase);
+  return socket.connected && state?.players.some(player => player.id === identity?.id && player.online) &&
+    ['race', 'preview'].includes(state?.phase);
 }
 
 const directionButtons = [...document.querySelectorAll('[data-direction]')];
@@ -332,3 +333,4 @@ draw(byId('demo-board'), {
   ],
   fruits: [{ x:16,y:4,letter:'A',label:'TCP' }, { x:18,y:10,letter:'B',label:'UDP' }],
 });
+
