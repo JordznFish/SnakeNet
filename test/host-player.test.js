@@ -106,7 +106,8 @@ test('room creator is the first player and can steer', async t => {
 
   host.emit('turn', 'up');
   const moved = await waitFor(() => io.states.find(state => {
-    if (state.phase !== 'race') return false;
+    // The first upward step can capture the correct fruit and immediately reveal it.
+    if (state.phase !== 'race' && state.phase !== 'reveal') return false;
     const player = state.players.find(candidate => candidate.id === host.id);
     return player?.body[0]?.[1] < startingHost.body[0][1] && player.body[0][0] === startingHost.body[0][0];
   }));

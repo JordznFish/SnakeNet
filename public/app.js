@@ -183,7 +183,7 @@ function renderAnswers() {
 
 function renderGame() {
   const phaseNames = { preview: 'Read', race: 'Race', reveal: 'Reveal' };
-  const phaseKey = state.round + ':' + state.phase;
+  const phaseKey = state.round + ':' + state.phase + ':' + state.fruits.length;
   const player = state.players.find(p => p.id === identity.id);
   const result = state.result;
   document.body.dataset.role = identity.role;

@@ -15,7 +15,8 @@ const ROUND_COUNT = 5;
 const COLORS = ['#68f4bd', '#8cbbff', '#ff9bb6', '#ffe181'];
 const DIRS = { up: [0,-1], down: [0,1], left: [-1,0], right: [1,0] };
 const SPAWNS = [[5,5,1],[26,16,-1],[26,5,-1],[5,16,1]];
-const FRUITS = [[10,3],[21,3],[10,18],[21,18]];
+// All snakes spawn horizontally. Reserve both lanes for bodies, straight runs and respawns.
+const SPAWN_ROWS = new Set(SPAWNS.map(([, y]) => y));
 const same = (a,b) => a[0] === b[0] && a[1] === b[1];
 const shuffle = items => {
   const copy = [...items];
@@ -26,7 +27,26 @@ const shuffle = items => {
   return copy;
 };
 
-function createGame({ preview = 3000, race = 15000, reveal = 3000, questions = bank } = {}) {
+function fruitPositions(previous = [], pick = cells => cells[randomInt(cells.length)]) {
+  const quadrants = [[], [], [], []];
+  for (let y = 2; y < HEIGHT - 2; y++) {
+    if (SPAWN_ROWS.has(y)) continue;
+    for (let x = 2; x < WIDTH - 2; x++) {
+      if (previous.some(f => f.x === x && f.y === y)) continue;
+      const quadrant = (y >= HEIGHT / 2 ? 2 : 0) + (x >= WIDTH / 2 ? 1 : 0);
+      quadrants[quadrant].push({ x, y });
+    }
+  }
+  const positions = [];
+  for (const cells of quadrants) {
+    const valid = cells.filter(cell => positions.every(other =>
+      Math.hypot(cell.x - other.x, cell.y - other.y) >= 5));
+    positions.push(pick(valid));
+  }
+  return positions;
+}
+
+function createGame({ preview = 3000, race = 15000, reveal = 3000, questions = bank, pickFruitCell } = {}) {
   if (questions.length < ROUND_COUNT || questions.some(entry =>
     !Array.isArray(entry) || entry.length !== 6 ||
     entry.some(value => typeof value !== 'string' || !value.trim()) ||
@@ -73,15 +93,13 @@ function createGame({ preview = 3000, race = 15000, reveal = 3000, questions = b
     }
     const [prompt, correct, ...rest] = room.deck[room.index];
     const explanation = rest.pop();
+    const positions = fruitPositions(room.question?.positions, pickFruitCell);
     const fruits = shuffle([correct, ...rest]).map((label, i) =>
-      ({ letter: 'ABCD'[i], label, x: FRUITS[i][0], y: FRUITS[i][1] }));
-    room.question = { prompt, fruits, correct, explanation,
+      ({ letter: 'ABCD'[i], label, ...positions[i] }));
+    room.question = { prompt, positions, fruits, correct, explanation,
       reward: room.index === ROUND_COUNT - 1 ? 200 : 100 };
     Object.assign(room, { phase: 'preview', deadline: now + preview, event: '', result: null });
-    for (const p of room.players.values()) {
-      p.body = [];
-      p.wrong = new Set();
-    }
+    for (const p of room.players.values()) p.body = [];
     for (const p of room.players.values()) if (p.online) spawn(room, p);
   }
 
@@ -129,8 +147,7 @@ function createGame({ preview = 3000, race = 15000, reveal = 3000, questions = b
         revealRound(room, now, p);
         return;
       }
-      if (p.wrong.has(fruit.letter)) continue;
-      p.wrong.add(fruit.letter);
+      room.question.fruits = room.question.fruits.filter(f => f !== fruit);
       p.score -= 30;
       p.length = Math.max(2, p.length - 1);
       p.body = p.body.slice(0, p.length);
@@ -247,5 +264,5 @@ if (require.main === module) {
     }
   });
 }
-module.exports = { createGame };
+module.exports = { createGame, fruitPositions };
 

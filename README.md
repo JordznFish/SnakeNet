@@ -20,9 +20,10 @@ The first install downloads the dependencies. The game runs over your local netw
 ## Match rules
 
 - Five questions are drawn without repeats from ten prepared networking questions. All four fruits get shuffled answer labels each round.
+- Each round places one fruit per quadrant, at least five tiles apart (straight-line distance) and two tiles from the walls. The server skips the snakes' starting rows and all four positions from the previous round.
 - Each round has a 3-second preview, up to a 15-second race, and a 3-second answer reveal. Capturing the correct fruit ends the race early. The full match takes about 1 minute 45 seconds if every round times out.
 - A correct capture gives 100 points and adds two segments to the snake's target length. The final answer is worth 200 points. Only one player can score a correct capture per question. If two heads reach the same tile on the same tick, both crash.
-- A wrong answer costs 30 points, one segment, and a one-second pause. The fruit stays on the board. A player can incur that fruit's penalty once per question. A collision removes two segments and starts a short respawn. Minimum length is two.
+- A wrong answer costs 30 points, one segment, and a one-second pause. The wrong fruit disappears for everyone for the rest of the round. A collision removes two segments and starts a short respawn. Minimum length is two.
 - The leaderboard ranks players by total points. Equal scores share a place.
 
 ## Five-minute demo
