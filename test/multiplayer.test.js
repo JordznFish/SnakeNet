@@ -59,7 +59,7 @@ async function steerToFruit(client, round, fruit) {
   client.socket.emit('turn', fruit.y < y ? 'up' : 'down');
 }
 
-test('playing host and three guests complete a server-authoritative five-question match', { timeout: 25000 }, async t => {
+test('playing host and three guests complete a server-authoritative ten-question match', { timeout: 55000 }, async t => {
   // Keep the scripted steering routes reachable while exercising the placement rules.
   function pickFruitCell(cells) {
     const x = cells[0].x < 16 ? 10 : 21;
@@ -67,7 +67,7 @@ test('playing host and three guests complete a server-authoritative five-questio
     return cells.find(c => c.x === x && c.y === y) ??
       cells.find(c => c.x === x && c.y === y + 1);
   }
-  const { server, io } = createGame({ preview: 250, race: 3250, reveal: 250, pickFruitCell });
+  const { server, io } = createGame({ preview: 250, skills: 500, race: 3250, reveal: 250, pickFruitCell });
   const clients = [];
   t.after(async () => {
     for (const client of clients) client.socket.disconnect();
@@ -114,14 +114,18 @@ test('playing host and three guests complete a server-authoritative five-questio
   assert.equal(guests[0].latest().phase, 'lobby');
   host.socket.emit('start');
 
+  const opening = await host.state(phase('skills', 0));
+  assert.equal(opening.stars.length, 4);
+  assert.equal(opening.fruits, undefined);
   const activePlayers = [host, ...guests.slice(0, 3)];
   const scores = new Map(activePlayers.map(client => [client.socket.id, 0]));
   const prompts = new Set();
   const activeClients = activePlayers;
   let previous = [];
-  for (let round = 1; round <= 5; round++) {
+  for (let round = 1; round <= 10; round++) {
     const preview = await host.state(phase('preview', round));
-    assert.equal(preview.total, 5);
+    assert.equal(preview.total, 10);
+    assert.deepEqual(preview.stars, []);
     checkHiddenAnswer(preview);
     for (const fruit of preview.fruits) {
       assert.ok(!previous.some(f => f.x === fruit.x && f.y === fruit.y));
@@ -159,11 +163,11 @@ test('playing host and three guests complete a server-authoritative five-questio
 
     let winner;
     let reward = 0;
-    if (round === 1 || round === 5) {
+    if (round === 1 || round === 10) {
       winner = nearestPlayer(preview, correct);
       const client = activePlayers.find(candidate => candidate.socket.id === winner.id);
       await steerToFruit(client, round, correct);
-      reward = round === 5 ? 200 : 100;
+      reward = round === 10 ? 200 : 100;
       scores.set(winner.id, scores.get(winner.id) + reward);
     } else if (round === 2) {
       const wrong = preview.fruits.find(fruit => fruit.label !== answer);
@@ -210,7 +214,7 @@ test('playing host and three guests complete a server-authoritative five-questio
     for (const player of result.players) assert.equal(player.score, scores.get(player.id));
   }
 
-  const finished = await host.state(phase('finished', 5));
+  const finished = await host.state(phase('finished', 10));
   assert.equal(finished.players.length, 4);
   assert.equal(finished.players.reduce((sum, player) => sum + player.score, 0), 270);
   assert.equal(finished.fruits, undefined);

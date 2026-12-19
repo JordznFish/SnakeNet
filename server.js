@@ -11,7 +11,8 @@ const bank = require('./questions');
 const WIDTH = 32;
 const HEIGHT = 22;
 const TICK = 125;
-const ROUND_COUNT = 5;
+const ROUND_COUNT = 10;
+const SKILLS = ['shell', 'speed', 'gold'];
 const COLORS = ['#68f4bd', '#8cbbff', '#ff9bb6', '#ffe181'];
 const DIRS = { up: [0,-1], down: [0,1], left: [-1,0], right: [1,0] };
 const SPAWNS = [[5,5,1],[26,16,-1],[26,5,-1],[5,16,1]];
@@ -46,12 +47,13 @@ function fruitPositions(previous = [], pick = cells => cells[randomInt(cells.len
   return positions;
 }
 
-function createGame({ preview = 3000, race = 15000, reveal = 3000, questions = bank, pickFruitCell } = {}) {
+function createGame({ preview = 3000, skills = 5000, race = 15000, reveal = 3000, questions = bank,
+  pickFruitCell, rollSkill = () => SKILLS[randomInt(SKILLS.length)] } = {}) {
   if (questions.length < ROUND_COUNT || questions.some(entry =>
     !Array.isArray(entry) || entry.length !== 6 ||
     entry.some(value => typeof value !== 'string' || !value.trim()) ||
     new Set(entry.slice(1, 5)).size !== 4)) {
-    throw new Error('Supply at least five questions with four distinct answers and an explanation each.');
+    throw new Error('Supply at least ten questions with four distinct answers and an explanation each.');
   }
   const app = express();
   app.use(express.static(join(__dirname, 'public')));
@@ -66,9 +68,11 @@ function createGame({ preview = 3000, race = 15000, reveal = 3000, questions = b
       round: Math.min(room.index + 1, ROUND_COUNT), total: ROUND_COUNT, width: WIDTH, height: HEIGHT,
       reward: question?.reward, tickHz: 1000 / TICK,
       prompt: question?.prompt, fruits: question?.fruits,
+      stars: room.stars, shells: room.shells?.map(({ x, y }) => ({ x, y })),
       result: room.phase === 'reveal' ? room.result : undefined,
-      players: [...room.players.values()].map(({ id, name, color, score, body, stunned, respawn, online }) =>
-        ({ id, name, color, score, body, stunned, respawn, online })),
+      players: [...room.players.values()].map(({ id, name, color, score, body, stunned, respawn, online,
+        skill, collected, used, boostedUntil, double }) =>
+        ({ id, name, color, score, body, stunned, respawn, online, skill, collected, used, boostedUntil, double })),
       event: room.event,
     });
   }
@@ -86,9 +90,11 @@ function createGame({ preview = 3000, race = 15000, reveal = 3000, questions = b
   }
 
   function previewRound(room, now) {
+    room.stars = [];
     room.index++;
     if (room.index === ROUND_COUNT) {
-      Object.assign(room, { phase: 'finished', question: null, deadline: 0, event: '' });
+      Object.assign(room, { phase: 'finished', question: null, deadline: 0, event: '', shells: [] });
+      for (const p of room.players.values()) resetSkill(p);
       return;
     }
     const [prompt, correct, ...rest] = room.deck[room.index];
@@ -103,17 +109,58 @@ function createGame({ preview = 3000, race = 15000, reveal = 3000, questions = b
     for (const p of room.players.values()) if (p.online) spawn(room, p);
   }
 
-  function revealRound(room, now, winner) {
-    const { correct, explanation, fruits, reward } = room.question;
+  function revealRound(room, now, winner, points = 0) {
+    const { correct, explanation, fruits } = room.question;
     room.result = { letter: fruits.find(f => f.label === correct).letter, correct, explanation,
-      winner: winner?.name, points: winner ? reward : 0 };
+      winner: winner?.name, points };
     Object.assign(room, { phase: 'reveal', deadline: now + reveal, event: '' });
+  }
+
+  function resetSkill(p) {
+    Object.assign(p, { collected: false, used: false, skill: null, boostedUntil: 0, double: false });
+  }
+
+  function checkShellHits(shell, players, now) {
+    for (const p of players) {
+      if (p.id === shell.launcher) continue;
+      const touching = p.body.some(([x,y]) => x === shell.x && y === shell.y);
+      if (!touching) shell.contacts.delete(p.id);
+      else if (!shell.contacts.has(p.id)) {
+        shell.contacts.add(p.id);
+        // A returning shell must not trap a stunned player in a permanent loop.
+        if (p.stunned <= now) p.stunned = now + 2000;
+      }
+    }
   }
 
   function move(room, now) {
     const players = [...room.players.values()].filter(p => p.online);
     for (const p of players) if (!p.body.length && now >= p.respawn) spawn(room, p);
-    const moving = players.filter(p => p.body.length && now >= p.stunned).map(p => {
+    // Resolve each tile separately so fast shells and boosted snakes cannot skip hits.
+    for (const shell of room.shells) {
+      for (let i = 0; i < 2; i++) {
+        if (shell.x + shell.dx < 0 || shell.x + shell.dx >= WIDTH ||
+            shell.y + shell.dy < 0 || shell.y + shell.dy >= HEIGHT) {
+          shell.dx *= -1;
+          shell.dy *= -1;
+          shell.launcher = null;
+        }
+        shell.x += shell.dx;
+        shell.y += shell.dy;
+        checkShellHits(shell, players, now);
+      }
+    }
+    step(room, players, now, false);
+    if (room.phase === 'reveal') return;
+    if (players.some(p => p.boostedUntil > now)) step(room, players, now, true);
+    if (room.phase === 'skills' && (!room.stars.length || players.every(p => p.collected))) {
+      previewRound(room, now);
+    }
+  }
+
+  function step(room, players, now, extra) {
+    const moving = players.filter(p => p.body.length && now >= p.stunned &&
+      (!extra || p.boostedUntil > now)).map(p => {
       p.dir = p.pending ?? p.dir;
       p.pending = null;
       const head = [p.body[0][0] + p.dir[0], p.body[0][1] + p.dir[1]];
@@ -131,27 +178,39 @@ function createGame({ preview = 3000, race = 15000, reveal = 3000, questions = b
     for (const step of moving) {
       const { p, body } = step;
       if (crashed.includes(step)) {
-        Object.assign(p, { body: [], length: Math.max(2, p.length - 2), respawn: now + 750 });
+        Object.assign(p, { body: [], length: Math.max(2, p.length - 2), respawn: now + 750, skill: null });
         room.event = p.name + ' crashed. Respawning…';
       } else {
         p.body = body;
       }
     }
+    for (const shell of room.shells) checkShellHits(shell, players, now);
     for (const { p, head: [x,y] } of moving) {
       if (!p.body.length) continue;
+      if (room.phase === 'skills') {
+        const index = room.stars.findIndex(s => s.x === x && s.y === y);
+        if (index !== -1) {
+          room.stars.splice(index, 1);
+          p.collected = true;
+          if (!p.used) p.skill = rollSkill();
+        }
+        continue;
+      }
       const fruit = room.question.fruits.find(f => f.x === x && f.y === y);
       if (!fruit) continue;
       if (fruit.label === room.question.correct) {
-        p.score += room.question.reward;
+        const points = room.question.reward * (p.double ? 2 : 1);
+        p.double = false;
+        p.score += points;
         p.length += 2;
-        revealRound(room, now, p);
+        revealRound(room, now, p, points);
         return;
       }
       room.question.fruits = room.question.fruits.filter(f => f !== fruit);
       p.score -= 30;
       p.length = Math.max(2, p.length - 1);
       p.body = p.body.slice(0, p.length);
-      p.stunned = now + 1000;
+      p.stunned = Math.max(p.stunned, now + 1000);
       room.event = p.name + ' chose ' + fruit.letter + ' (−30).';
     }
   }
@@ -159,7 +218,12 @@ function createGame({ preview = 3000, race = 15000, reveal = 3000, questions = b
   const timer = setInterval(() => {
     const now = Date.now();
     for (const room of rooms.values()) {
-      if (room.phase === 'preview' && now >= room.deadline) {
+      if (room.phase === 'ready' && now >= room.deadline) {
+        Object.assign(room, { phase: 'skills', deadline: now + skills });
+      } else if (room.phase === 'skills') {
+        if (now >= room.deadline) previewRound(room, now);
+        else move(room, now);
+      } else if (room.phase === 'preview' && now >= room.deadline) {
         Object.assign(room, { phase: 'race', deadline: room.deadline + race });
       } else if (room.phase === 'race') {
         if (now >= room.deadline) revealRound(room, room.deadline);
@@ -219,14 +283,36 @@ function createGame({ preview = 3000, race = 15000, reveal = 3000, questions = b
       const online = [...room.players.values()].filter(p => p.online);
       if (online.length < 2) return;
       room.players = new Map(online.map(p => [p.id, p]));
-      for (const p of online) Object.assign(p, { score: 0, length: 3 });
-      room.index = -1;
+      Object.assign(room, { index: -1, phase: 'ready', deadline: Date.now() + preview,
+        event: '', question: null, stars: [], shells: [] });
+      for (const p of online) {
+        resetSkill(p);
+        Object.assign(p, { score: 0, length: 3, body: [] });
+      }
+      for (const p of online) {
+        spawn(room, p);
+        const [x,y] = p.body[0];
+        room.stars.push({ x: x + 5 * p.dir[0], y: y + (y < HEIGHT / 2 ? 2 : -2) });
+      }
       room.deck = shuffle(questions).slice(0, ROUND_COUNT);
-      previewRound(room, Date.now());
+      publish(room);
+    });
+    socket.on('useSkill', () => {
+      const now = Date.now();
+      if (!alreadyInRoom() || !['skills','race'].includes(room.phase) || now >= room.deadline ||
+          !player?.skill || !player.body.length || now < player.stunned) return;
+      if (player.skill === 'shell') {
+        const [x,y] = player.body[0];
+        const [dx,dy] = player.dir;
+        room.shells.push({ x, y, dx, dy, launcher: player.id, contacts: new Set() });
+      } else if (player.skill === 'speed') player.boostedUntil = now + 1000;
+      else if (player.skill === 'gold') player.double = true;
+      player.skill = null;
+      player.used = true;
       publish(room);
     });
     socket.on('turn', direction => {
-      if (!alreadyInRoom() || !['preview','race'].includes(room.phase) || !player?.body.length ||
+      if (!alreadyInRoom() || !['ready','skills','preview','race'].includes(room.phase) || !player?.body.length ||
         player.pending || typeof direction !== 'string' || !Object.hasOwn(DIRS, direction)) return;
       const next = DIRS[direction];
       if (player.dir[0]*next[0] + player.dir[1]*next[1] === 0) player.pending = next;
