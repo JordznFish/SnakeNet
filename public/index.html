@@ -3,20 +3,36 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#101419">
+  <meta name="theme-color" content="#f7faee">
   <meta name="description" content="SnakeNet is a multiplayer networking quiz race for 2–4 players.">
   <title>SnakeNet · Networking quiz arena</title>
   <link rel="stylesheet" href="/style.css">
   <script defer src="/socket.io/socket.io.js"></script>
   <script defer src="/network.js"></script>
+  <script defer src="/arena.js"></script>
+  <script defer src="/sound.js"></script>
   <script defer src="/app.js"></script>
 </head>
 <body>
   <header class="masthead">
     <div class="shell masthead-inner">
-      <div class="wordmark"><span class="logo-mark" aria-hidden="true"><i></i><i></i><i></i></span> Snake<span>Net</span></div>
+      <div class="wordmark"><svg viewBox="0 0 48 44" width="46" height="42" aria-hidden="true">
+          <path d="M6 31 Q5 39 14 38 H24 Q35 38 34 30 Q34 24 25 24 H17 Q9 24 9 16 Q9 9 21 9 H31" fill="none" stroke="#3267db" stroke-width="10" stroke-linecap="round"/>
+          <rect x="21" y="0" width="24" height="19" rx="9" fill="#427cff"/>
+          <circle cx="36" cy="6" r="5" fill="white"/><circle cx="38" cy="6" r="2.5" fill="#142e43"/>
+          <path d="M39 14q-4 2-6-1" fill="none" stroke="#152d58" stroke-width="2" stroke-linecap="round"/>
+        </svg>Snake<span>Net</span></div>
       <div class="masthead-actions">
         <span class="connection" id="connection" data-connected="false"><i aria-hidden="true"></i><span>Connecting…</span></span>
+        <button id="sound" class="button button-small" type="button" aria-label="Sound effects" aria-pressed="true" title="Sound effects">
+          <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="currentColor" d="M2 9h4l6-5v16l-6-5H2Z"/>
+            <g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+              <path class="waves" d="M15 8q4 4 0 8M18 5q7 7 0 14"/>
+              <path class="muted" d="m16 9 6 6m0-6-6 6"/>
+            </g>
+          </svg>
+        </button>
         <button class="button button-small button-quiet" id="leave" type="button" hidden>Leave room</button>
       </div>
     </div>
@@ -30,7 +46,7 @@
         <h1>Think fast.<br><em>Race faster.</em></h1>
         <p class="intro-copy">Steer your snake to the correct answer before anyone else gets there.</p>
         <div class="demo-field" aria-hidden="true">
-          <canvas id="demo-board" width="960" height="420"></canvas>
+          <canvas id="demo-board" width="960" height="384"></canvas>
         </div>
         <p class="match-info"><span><strong>2–4</strong> players</span><span><strong>1</strong> star rush</span><span><strong>10</strong> questions</span></p>
       </div>

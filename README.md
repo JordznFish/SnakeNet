@@ -31,6 +31,10 @@ The first install downloads the dependencies. The game runs over your local netw
 - A wrong answer costs 30 points, one segment, and a one-second pause. The wrong fruit disappears for everyone for the rest of the round. A collision removes two segments and starts a short respawn. Minimum length is two.
 - The leaderboard ranks players by total points. Equal scores share a place.
 
+## Animation and sound
+
+The browser animates movement between confirmed server positions. Enable reduced motion in your system settings to draw each update directly. The speaker button toggles synthesized game sounds and saves your preference in this browser. Audio starts after a click, tap or key press. On narrow screens, match the letters on the fruit to the answer list below the controls.
+
 ## Network Monitor
 
 During play, expand or collapse Network Monitor below the leaderboard. It opens by default on desktop and starts collapsed on screens up to 760 pixels wide.
