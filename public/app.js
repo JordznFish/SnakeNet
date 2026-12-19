@@ -11,6 +11,8 @@ let busy = false;
 let seen;
 let scoreSignature;
 const network = monitorConnection(socket);
+const arena = createArena(byId('board'), byId('demo-board'));
+const sound = createSound(byId('sound'));
 let received = 0;
 
 if (/^[0-9]{6}$/.test(queryPin ?? '')) byId('pin').value = queryPin;
@@ -21,6 +23,7 @@ function setText(id, value) {
 }
 
 function screen(id) {
+  if (activeScreen !== id) arena.screen(id);
   activeScreen = id;
   byId('inspector').hidden = id === 'game';
   for (const name of screens) byId(name).hidden = id !== name;
@@ -94,6 +97,8 @@ socket.on('disconnect', () => {
 socket.on('closed', () => reset('The host closed the room.'));
 socket.on('state', next => {
   if (!identity) return;
+  sound.update(state, next, identity.id);
+  arena.update(state, next);
   state = next;
   received = performance.now();
   render();
@@ -164,6 +169,7 @@ function renderAnswers() {
   byId('answers').replaceChildren(...state.fruits.map(fruit => {
     const item = document.createElement('div');
     item.className = 'answer';
+    item.dataset.letter = fruit.letter;
     item.classList.toggle('correct', fruit.letter === state.result?.letter);
     const badge = document.createElement('b');
     badge.textContent = fruit.letter;
@@ -206,7 +212,7 @@ function renderGame() {
   if (player) {
     renderSkill(player);
     const condition = player.respawn > state.now ? ' · Respawning' : player.stunned > state.now ? ' · Paused' : '';
-    byId('player-status').style.color = player.color;
+    byId('player-status').style.setProperty('--player', player.color);
     setText('player-status', player.name + ' · ' + player.score + ' points' + condition);
   }
   for (const button of directionButtons) button.disabled = !canSteer();
@@ -228,7 +234,6 @@ function renderGame() {
       setText('explanation', result.explanation);
     }
   }
-  draw(byId('board'), state);
   clock();
 }
 
@@ -318,73 +323,3 @@ function drawToken(c, kind, x, y, size) {
   }
   c.restore();
 }
-
-function draw(canvas, frame) {
-  const c = canvas.getContext('2d');
-  const { width, height } = canvas;
-  const step = width / frame.width;
-  c.fillStyle = '#0b191b';
-  c.fillRect(0, 0, width, height);
-  c.strokeStyle = '#193031';
-  c.lineWidth = 1;
-  c.beginPath();
-  for (let x = step; x < width; x += step) { c.moveTo(x + .5, 0); c.lineTo(x + .5, height); }
-  for (let y = step; y < height; y += step) { c.moveTo(0, y + .5); c.lineTo(width, y + .5); }
-  c.stroke();
-
-  for (const player of frame.players) {
-    c.fillStyle = player.stunned > frame.now ? '#fff19a' : player.color;
-    player.body.forEach(([x,y], i) => {
-      c.globalAlpha = i === 0 ? 1 : .63;
-      c.beginPath();
-      c.roundRect(x*step+2, y*step+2, step-4, step-4, 5);
-      c.fill();
-    });
-    c.globalAlpha = 1;
-    if (player.body.length) {
-      const [x,y] = player.body[0];
-      c.fillStyle = '#0b191b';
-      c.fillRect((x+.29)*step, (y+.39)*step, 4, 5);
-      c.fillRect((x+.57)*step, (y+.39)*step, 4, 5);
-    }
-  }
-
-  for (const star of frame.stars ?? []) drawToken(c, 'star', (star.x+.5)*step, (star.y+.5)*step, step);
-  for (const fruit of frame.fruits ?? []) {
-    const x = (fruit.x + .5)*step;
-    const y = (fruit.y + .5)*step;
-    const correct = fruit.letter === frame.result?.letter;
-    const highlighted = correct ? '#68f4bd' : '#ffbd80';
-    c.fillStyle = highlighted;
-    c.beginPath();
-    c.roundRect(x - 12, y - 11, 24, 23, 8);
-    c.fill();
-    c.fillRect(x - 1, y - 15, 3, 5);
-    c.fillStyle = '#221b14';
-    c.textAlign = 'center';
-    c.textBaseline = 'middle';
-    c.font = 'bold 16px system-ui';
-    c.fillText(fruit.letter, x, y + 1);
-
-    const label = fruit.letter + ' · ' + fruit.label;
-    c.font = 'bold 19px system-ui';
-    const pill = Math.min(290, c.measureText(label).width + 20);
-    c.fillStyle = '#132526';
-    c.beginPath();
-    c.roundRect(x - pill/2, y - 48, pill, 29, 7);
-    c.fill();
-    c.fillStyle = highlighted;
-    c.fillText(label, x, y - 33, pill - 12);
-  }
-  for (const shell of frame.shells ?? []) drawToken(c, 'shell', (shell.x+.5)*step, (shell.y+.5)*step, step);
-}
-
-draw(byId('demo-board'), {
-  width: 32, height: 14,
-  players: [
-    { color:'#68f4bd', body:[[13,5],[12,5],[11,5],[10,5],[10,6],[10,7],[9,7],[8,7],[7,7],[7,8],[7,9],[6,9]] },
-    { color:'#8cbbff', body:[[23,9],[24,9],[25,9],[25,8],[25,7],[24,7],[23,7],[22,7],[22,6],[22,5]] },
-  ],
-  fruits: [{ x:16,y:4,letter:'A',label:'TCP' }, { x:18,y:10,letter:'B',label:'UDP' }],
-});
-

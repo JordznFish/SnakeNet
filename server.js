@@ -13,7 +13,7 @@ const HEIGHT = 22;
 const TICK = 125;
 const ROUND_COUNT = 10;
 const SKILLS = ['shell', 'speed', 'gold'];
-const COLORS = ['#68f4bd', '#8cbbff', '#ff9bb6', '#ffe181'];
+const COLORS = ['#3669f6', '#ef4765', '#9451da', '#f58a18'];
 const DIRS = { up: [0,-1], down: [0,1], left: [-1,0], right: [1,0] };
 const SPAWNS = [[5,5,1],[26,16,-1],[26,5,-1],[5,16,1]];
 // All snakes spawn horizontally. Reserve both lanes for bodies, straight runs and respawns.

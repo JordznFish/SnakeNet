@@ -26,9 +26,9 @@ function monitorConnection(socket) {
     const ceiling = Math.max(10, ...history.map(point => point.ms ?? 0));
     element('net-scale').textContent = '0–' + ceiling + ' ms';
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    ctx.fillStyle = '#26403e';
+    ctx.fillStyle = '#c9e2cb';
     for (const y of [5, 45, 85]) ctx.fillRect(0, y, canvas.width, 2);
-    ctx.strokeStyle = ctx.fillStyle = '#68f4bd';
+    ctx.strokeStyle = ctx.fillStyle = '#177852';
     ctx.lineWidth = 4;
     ctx.lineJoin = 'round';
     ctx.beginPath();
