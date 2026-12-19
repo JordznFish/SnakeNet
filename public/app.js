@@ -10,7 +10,7 @@ let activeScreen = 'home';
 let busy = false;
 let seen;
 let scoreSignature;
-let lastRtt;
+const network = monitorConnection(socket);
 let received = 0;
 
 if (/^[0-9]{6}$/.test(queryPin ?? '')) byId('pin').value = queryPin;
@@ -22,6 +22,7 @@ function setText(id, value) {
 
 function screen(id) {
   activeScreen = id;
+  byId('inspector').hidden = id === 'game';
   for (const name of screens) byId(name).hidden = id !== name;
   byId('leave').hidden = id === 'home';
 }
@@ -85,12 +86,9 @@ byId('copy').onclick = async () => {
   }
 };
 
-socket.on('connect', () => { setConnection(); ping(); });
+socket.on('connect', setConnection);
 socket.on('disconnect', () => {
   if (identity) reset('Connection lost. Return to the lobby to join or host a new match.');
-  lastRtt = undefined;
-  setText('rtt', '—');
-  setText('transport', '—');
   setConnection();
 });
 socket.on('closed', () => reset('The host closed the room.'));
@@ -100,18 +98,6 @@ socket.on('state', next => {
   received = performance.now();
   render();
 });
-
-function ping() {
-  if (!socket.connected) return;
-  const start = performance.now();
-  socket.timeout(1500).emit('latency', error => {
-    if (error) return;
-    lastRtt = Math.round(performance.now() - start);
-    setText('rtt', lastRtt + ' ms');
-    setText('transport', socket.io.engine.transport.name === 'websocket' ? 'WebSocket' : 'HTTP polling');
-  });
-}
-setInterval(ping, 2000);
 
 function onlineCount() {
   return state.players.filter(player => player.online).length;
@@ -150,6 +136,13 @@ function playerRow(player, place) {
   name.textContent = player.name + (player.id === identity.id ? ' (you)' : '') + (player.online ? '' : ' · offline');
   row.append(dot, name);
   if (place !== undefined) {
+    if (activeScreen === 'game') {
+      const ping = document.createElement('span');
+      ping.className = 'ping';
+      ping.title = 'Last RTT reported to the server';
+      network.showPing(ping, player.pingMs);
+      row.append(ping);
+    }
     const points = document.createElement('strong');
     points.textContent = player.score;
     row.append(points);
@@ -217,9 +210,11 @@ function renderGame() {
     setText('player-status', player.name + ' · ' + player.score + ' points' + condition);
   }
   for (const button of directionButtons) button.disabled = !canSteer();
-  const signature = JSON.stringify(state.players.map(p => [p.id, p.score, p.online]));
+  const signature = JSON.stringify(state.players.map(p => [p.id, p.score, p.online, p.pingMs]));
   if (scoreSignature !== signature) {
     scoreSignature = signature;
+    setText('net-players', onlineCount() + ' / 4');
+    setText('net-tick', state.tickHz + ' Hz');
     scores('scores');
   }
   if (seen !== phaseKey) {

@@ -8,6 +8,7 @@
   <title>SnakeNet · Networking quiz arena</title>
   <link rel="stylesheet" href="/style.css">
   <script defer src="/socket.io/socket.io.js"></script>
+  <script defer src="/network.js"></script>
   <script defer src="/app.js"></script>
 </head>
 <body>
@@ -109,15 +110,6 @@
           </div>
         </div>
 
-        <div class="answers-region">
-          <div id="answers" class="answers" aria-label="Answer fruits"></div>
-          <div id="reveal" class="reveal" aria-live="polite" hidden>
-            <strong id="revealed-answer"></strong>
-            <p id="result"></p>
-            <p id="explanation"></p>
-          </div>
-        </div>
-
         <div id="controller" class="controller panel" hidden>
           <div>
             <p id="player-status" class="player-status" role="status"></p>
@@ -131,10 +123,36 @@
           </div>
         </div>
 
-        <div class="scores panel">
-          <div class="panel-head"><h2>Leaderboard</h2><span class="counter">Points</span></div>
-          <ol id="scores" class="rank-list"></ol>
-        </div>
+        <aside class="sidebar">
+          <div class="answers-region">
+            <div id="answers" class="answers" aria-label="Answer fruits"></div>
+            <div id="reveal" class="reveal" aria-live="polite" hidden>
+              <strong id="revealed-answer"></strong>
+              <p id="result"></p>
+              <p id="explanation"></p>
+            </div>
+          </div>
+          <div class="scores panel">
+            <div class="panel-head"><h2>Leaderboard</h2><span class="counter">Ping · Points</span></div>
+            <ol id="scores" class="rank-list"></ol>
+          </div>
+          <details class="monitor panel" id="monitor">
+            <summary>Network Monitor <span id="net-rtt">—</span></summary>
+            <div class="net-chart">
+              <div class="net-caption"><span>RTT · last 30s</span><span id="net-scale"></span></div>
+              <canvas id="net-history" width="600" height="90" role="img" aria-label="Your round-trip time over the last 30 seconds"></canvas>
+            </div>
+            <dl class="net-metrics">
+              <div><dt>Jitter</dt><dd id="net-jitter">—</dd></div>
+              <div><dt>Players</dt><dd id="net-players">—</dd></div>
+              <div><dt>↓ Down</dt><dd id="net-down">—</dd></div>
+              <div><dt>↑ Up</dt><dd id="net-up">—</dd></div>
+              <div><dt>Transport</dt><dd id="net-transport">—</dd></div>
+              <div><dt>Tick rate</dt><dd id="net-tick">—</dd></div>
+            </dl>
+            <small>Socket.IO messages only · Server target tick rate</small>
+          </details>
+        </aside>
       </div>
     </section>
 

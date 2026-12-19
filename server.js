@@ -63,16 +63,18 @@ function createGame({ preview = 3000, skills = 5000, race = 15000, reveal = 3000
 
   function publish(room) {
     const question = room.question;
+    const now = Date.now();
     io.to(room.pin).emit('state', {
-      pin: room.pin, phase: room.phase, deadline: room.deadline, now: Date.now(),
+      pin: room.pin, phase: room.phase, deadline: room.deadline, now,
       round: Math.min(room.index + 1, ROUND_COUNT), total: ROUND_COUNT, width: WIDTH, height: HEIGHT,
       reward: question?.reward, tickHz: 1000 / TICK,
       prompt: question?.prompt, fruits: question?.fruits,
       stars: room.stars, shells: room.shells?.map(({ x, y }) => ({ x, y })),
       result: room.phase === 'reveal' ? room.result : undefined,
       players: [...room.players.values()].map(({ id, name, color, score, body, stunned, respawn, online,
-        skill, collected, used, boostedUntil, double }) =>
-        ({ id, name, color, score, body, stunned, respawn, online, skill, collected, used, boostedUntil, double })),
+        skill, collected, used, boostedUntil, double, pingMs, pingAt }) =>
+        ({ id, name, color, score, body, stunned, respawn, online, skill, collected, used, boostedUntil, double,
+          pingMs: online && now - pingAt < 3000 ? pingMs : null })),
       event: room.event,
     });
   }
@@ -317,7 +319,16 @@ function createGame({ preview = 3000, skills = 5000, race = 15000, reveal = 3000
       const next = DIRS[direction];
       if (player.dir[0]*next[0] + player.dir[1]*next[1] === 0) player.pending = next;
     });
-    socket.on('latency', ack => { if (typeof ack === 'function') ack(); });
+    socket.on('latency', (previousMs, ack) => {
+      // The previous round trip travels with the next probe. Older clients send only an ack.
+      if (typeof previousMs === 'function') return previousMs();
+      if (typeof ack !== 'function') return;
+      if (alreadyInRoom() && player?.online) {
+        player.pingMs = Number.isInteger(previousMs) && previousMs >= 0 && previousMs <= 1500 ? previousMs : null;
+        player.pingAt = Date.now();
+      }
+      ack();
+    });
     socket.on('disconnect', () => {
       if (!alreadyInRoom()) return;
       if (room.host === socket.id) {

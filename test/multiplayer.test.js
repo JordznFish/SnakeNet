@@ -112,11 +112,16 @@ test('playing host and three guests complete a server-authoritative ten-question
   guests[0].socket.emit('start');
   await guests[0].ack('latency');
   assert.equal(guests[0].latest().phase, 'lobby');
+  await guests[0].ack('latency', 82);
+  await guests[1].ack('latency', -1);
+  await host.ack('latency', 0);
   host.socket.emit('start');
 
   const opening = await host.state(phase('skills', 0));
   assert.equal(opening.stars.length, 4);
   assert.equal(opening.fruits, undefined);
+  assert.deepEqual(opening.players.map(p => p.pingMs), [0, 82, null, null]);
+  assert.equal(opening.tickHz, 8);
   const activePlayers = [host, ...guests.slice(0, 3)];
   const scores = new Map(activePlayers.map(client => [client.socket.id, 0]));
   const prompts = new Set();
@@ -126,6 +131,7 @@ test('playing host and three guests complete a server-authoritative ten-question
     const preview = await host.state(phase('preview', round));
     assert.equal(preview.total, 10);
     assert.deepEqual(preview.stars, []);
+    if (round === 3) assert.ok(preview.players.every(p => p.pingMs === null));
     checkHiddenAnswer(preview);
     for (const fruit of preview.fruits) {
       assert.ok(!previous.some(f => f.x === fruit.x && f.y === fruit.y));
