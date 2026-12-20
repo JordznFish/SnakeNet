@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f7faee">
+  <meta name="theme-color" content="#d7d7d7">
   <meta name="description" content="SnakeNet is a multiplayer networking quiz race for 2–4 players.">
   <title>SnakeNet · Networking quiz arena</title>
   <link rel="stylesheet" href="/style.css">
@@ -14,6 +14,9 @@
   <script defer src="/app.js"></script>
 </head>
 <body>
+  <div class="scenery" aria-hidden="true">
+    <img id="coin" src="/coin.svg" alt=""><img src="/coin.svg" alt="">
+  </div>
   <header class="masthead">
     <div class="shell masthead-inner">
       <div class="wordmark"><svg viewBox="0 0 48 44" width="46" height="42" aria-hidden="true">
@@ -43,16 +46,16 @@
     <section id="home" class="home">
       <div class="intro">
         <p class="eyebrow">Multiplayer networking quiz</p>
-        <h1>Think fast.<br><em>Race faster.</em></h1>
+        <h1><img src="/title.svg" alt="SnakeNet"></h1>
         <p class="intro-copy">Steer your snake to the correct answer before anyone else gets there.</p>
         <div class="demo-field" aria-hidden="true">
-          <canvas id="demo-board" width="960" height="384"></canvas>
+          <canvas id="demo-board" width="960" height="144"></canvas>
         </div>
-        <p class="match-info"><span><strong>2–4</strong> players</span><span><strong>1</strong> star rush</span><span><strong>10</strong> questions</span></p>
+        <p class="match-info"><span><strong>2–4</strong> players</span><span><strong>1</strong> coin rush</span><span><strong>10</strong> questions</span></p>
       </div>
 
-      <div class="entry panel">
-        <form id="join-form">
+      <div class="entry">
+        <form id="join-form" class="panel">
           <h2>Join a room</h2>
           <label for="pin">Room PIN</label>
           <input id="pin" name="pin" inputmode="numeric" autocomplete="off" maxlength="6" pattern="[0-9]{6}" placeholder="6-digit PIN" required>
@@ -60,9 +63,9 @@
           <input id="name" name="name" autocomplete="nickname" maxlength="18" placeholder="Your name" required>
           <button class="button button-primary" id="join" type="submit" disabled>Join game</button>
         </form>
-        <div class="host-entry">
-          <h2>Hosting a game?</h2>
-          <p>Create the room and join as its first player.</p>
+        <div class="host-entry panel">
+          <h2>Host a room</h2>
+          <p>Create a room, then share your PIN with friends. You?ll be the first player.</p>
           <label for="host-name">Player name</label>
           <input id="host-name" name="host-name" autocomplete="nickname" maxlength="18" placeholder="Your name" required>
           <button class="button button-secondary" id="create" type="button" disabled>Create room</button>
@@ -98,7 +101,7 @@
         </article>
       </div>
       <div class="rules">
-        <article><strong>Star rush</strong><p>Grab stars for 5 seconds. Each star rerolls your unused skill. Press Space or tap to use it once per match.</p></article>
+        <article><strong>Coin rush</strong><p>Grab coins for 5 seconds. Each coin rerolls your unused skill. Press Space or tap to use it once per match.</p></article>
         <article><strong>Race</strong><p>Steer for the correct fruit. First capture scores 100 points, or 200 on the final question.</p></article>
         <article><strong>Recover</strong><p>Wrong fruit costs 30 points and pauses your snake. Crash and you’ll respawn.</p></article>
       </div>
@@ -118,7 +121,8 @@
       <div class="game-grid">
         <div class="arena">
           <div class="board-frame">
-            <canvas id="board" width="960" height="660" role="img" aria-label="Live SnakeNet arena showing snakes and lettered answer fruits"></canvas>
+            <div id="countdown" aria-hidden="true" hidden></div>
+            <canvas id="board" width="960" height="660" role="img" aria-label="Live SnakeNet arena showing snakes, skill coins and lettered answer fruits"></canvas>
           </div>
           <div class="arena-footer">
             <p id="arena-status" class="arena-status" role="status"></p>

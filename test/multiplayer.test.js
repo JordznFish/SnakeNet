@@ -4,8 +4,16 @@ const assert = require('node:assert/strict');
 const { once } = require('node:events');
 const { test } = require('node:test');
 const { io: connect } = require('socket.io-client');
-const { createGame } = require('../server');
+const { createGame, penalizedLength } = require('../server');
 const bank = require('../questions');
+
+test('length penalties can only remove growth above ten segments', () => {
+  assert.equal(penalizedLength(10, 1), 10);
+  assert.equal(penalizedLength(10, 2), 10);
+  assert.equal(penalizedLength(11, 2), 10);
+  assert.equal(penalizedLength(12, 1), 11);
+  assert.equal(penalizedLength(14, 2), 12);
+});
 
 function observe(socket) {
   const states = [];
@@ -119,6 +127,16 @@ test('playing host and three guests complete a server-authoritative ten-question
 
   const opening = await host.state(phase('skills', 0));
   assert.equal(opening.stars.length, 4);
+  const occupied = new Set();
+  for (const { body } of opening.players) {
+    assert.equal(body.length, 10);
+    body.forEach(([x,y], i) => {
+      assert.ok(x >= 0 && x < opening.width && y >= 0 && y < opening.height);
+      assert.ok(!occupied.has(x + ',' + y));
+      occupied.add(x + ',' + y);
+      if (i) assert.equal(Math.abs(body[i-1][0] - x) + Math.abs(body[i-1][1] - y), 1);
+    });
+  }
   assert.equal(opening.fruits, undefined);
   assert.deepEqual(opening.players.map(p => p.pingMs), [0, 82, null, null]);
   assert.equal(opening.tickHz, 8);
@@ -176,7 +194,8 @@ test('playing host and three guests complete a server-authoritative ten-question
       reward = round === 10 ? 200 : 100;
       scores.set(winner.id, scores.get(winner.id) + reward);
     } else if (round === 2) {
-      const wrong = preview.fruits.find(fruit => fruit.label !== answer);
+      // Check penalties on snakes that haven't earned growth in round one.
+      const wrong = preview.fruits.find(fruit => fruit.label !== answer && nearestPlayer(preview, fruit).score === 0);
       const player = nearestPlayer(preview, wrong);
       const client = activePlayers.find(candidate => candidate.socket.id === player.id);
       await steerToFruit(client, round, wrong);
@@ -184,7 +203,7 @@ test('playing host and three guests complete a server-authoritative ten-question
       const penalized = await host.state(state => phase('race', round)(state) &&
         findPlayer(state, player.id).score === scores.get(player.id));
       const afterPenalty = findPlayer(penalized, player.id);
-      assert.equal(afterPenalty.body.length, player.body.length - 1);
+      assert.equal(afterPenalty.body.length, 10);
       assert.ok(afterPenalty.stunned > penalized.now);
       const next = await host.state(state => phase('race', round)(state) && state.now > penalized.now);
       assert.deepEqual(findPlayer(next, player.id).body, afterPenalty.body);
@@ -197,13 +216,13 @@ test('playing host and three guests complete a server-authoritative ten-question
 
       // The two snakes in the other row keep moving toward one another.
       const other = preview.players.find(other =>
-        other.body[0][1] !== player.body[0][1]);
+        other.body[0][1] !== player.body[0][1] && other.score === 0);
       const collision = await host.state(state => phase('race', round)(state) &&
         findPlayer(state, other.id).respawn > state.now);
       assert.deepEqual(findPlayer(collision, other.id).body, []);
       const respawned = await host.state(state => phase('race', round)(state) &&
         state.now > collision.now && findPlayer(state, other.id).body.length > 0);
-      assert.ok(findPlayer(respawned, other.id).body.length < other.body.length);
+      assert.equal(findPlayer(respawned, other.id).body.length, 10);
       assert.equal(findPlayer(respawned, other.id).score, scores.get(other.id));
     }
 
@@ -224,6 +243,9 @@ test('playing host and three guests complete a server-authoritative ten-question
   assert.equal(finished.players.length, 4);
   assert.equal(finished.players.reduce((sum, player) => sum + player.score, 0), 270);
   assert.equal(finished.fruits, undefined);
+  host.socket.emit('start');
+  const replay = await host.state(state => state.phase === 'ready' && state.now >= finished.now);
+  assert.ok(replay.players.every(p => p.body.length === 10));
   const playerClosed = once(guests[0].socket, 'closed');
   host.socket.disconnect();
   await playerClosed;

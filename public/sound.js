@@ -66,8 +66,10 @@ function createSound(button) {
     else if (p.score < before.score) play([330,220],.12,'triangle');
     else if (p.stunned > before.stunned) play([247,165,247],.085,'triangle');
     else if (p.used && !before.used) play([440,659,880,1319],.055,'triangle');
-    else if (next.stars.length < old.stars.length && old.stars.some(s =>
-      s.x === p.body[0]?.[0] && s.y === p.body[0]?.[1])) play([784,1175],.07);
   }
-  return { update };
+  return {
+    update,
+    rollTick: () => play([720], .032, 'triangle'),
+    rollEnd: () => play([784,988,1319], .07),
+  };
 }

@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 200" preserveAspectRatio="none" shape-rendering="crispEdges">
+ <defs>
+  <g id="leaf">
+   <path fill="#083d27" d="M0 0v-4h2v-2h4v4H4v2z"/>
+   <path fill="#14bf20" d="M1-1v-3h2v-1h2v2H4v2z"/>
+   <path fill="#affc41" d="M2-2v-1h1v-1h1v2z"/>
+  </g>
+  <g id="vine">
+   <path stroke="#191333" stroke-width="2" fill="none" d="M0 0v7h2v4h2v7H2v4H0v9h2v4h2v7H2v4H0v6"/>
+   <path stroke="#0c8e35" fill="none" d="M1 0v7h2v4h2v7H3v4H1v9h2v4h2v7H3v4H1v6"/>
+   <use href="#leaf" x="2" y="9"/><use href="#leaf" x="6" y="19"/>
+   <use href="#leaf" x="2" y="31"/><use href="#leaf" x="5" y="42"/>
+   <g transform="scale(-1 1)"><use href="#leaf" x="2" y="6"/><use href="#leaf" y="16"/><use href="#leaf" x="3" y="26"/><use href="#leaf" y="39"/><use href="#leaf" x="2" y="49"/></g>
+  </g>
+  <pattern id="brick" width="10" height="6" patternUnits="userSpaceOnUse">
+   <path fill="#b1af9f" d="M0 0h10v6H0z"/><path fill="#d6d5c7" d="M0 0h3v3H0zM5 3h3v3H5z"/>
+   <path fill="#949486" d="M3 0h2v3H3zM8 3h2v3H8z"/>
+  </pattern>
+  <g id="window"><path fill="#292044" d="M0 0h6v3h3v20H-3V3h3z"/><path fill="#79786f" d="M0 3h3v17h-5V5h2z"/><path fill="#5d5177" d="M-5 23h16v3H-5z"/></g>
+  <g id="rock">
+   <path fill="#2a2148" d="M0 0v-4h3v-3h4v-4h5v-3h7v3h3v4h4v4h4v3z"/>
+   <path fill="#54695a" d="M3-1v-3h3v-3h4v-4h3v-3h6v3h3v5h3v5z"/>
+   <path fill="#94af92" d="M10-9h3v-3h5v2h2v3h-3v-2h-3v2h-4zM5-2v-2h3v2zM18-4h3v2h-3z"/>
+  </g>
+  <g id="tile"><path d="M0 0h10v10H0z" stroke="#4b4951" stroke-width=".6" fill="#c9c9c9"/><path d="M.6 9.4h8.8V.6" stroke="#fafafa" stroke-width=".5" fill="none"/></g>
+  <g id="step"><use href="#tile"/><use href="#tile" x="10"/><use href="#tile" y="10" x="10"/><use href="#tile" x="20" y="10"/></g>
+ </defs>
+ <use href="#step" x="64" y="-2"/><use href="#tile" x="54" y="8"/><use href="#step" transform="translate(292 -4) scale(-1 1)"/>
+ <use href="#step" x="0" y="85"/><use href="#tile" x="4" y="111"/><use href="#tile" x="29" y="121"/>
+ <use href="#step" x="53" y="176"/><use href="#tile" x="63" y="166"/><use href="#tile" x="78" y="188"/>
+ <use href="#step" x="275" y="172"/><use href="#tile" x="285" y="162"/><use href="#tile" x="306" y="152"/>
+ <use href="#tile" x="314" y="82"/><use href="#tile" x="308" y="104"/><use href="#tile" x="318" y="114"/>
+ <use href="#vine" transform="translate(13 -2) scale(1.5)"/><use href="#vine" transform="translate(43 -7) scale(.95)"/>
+ <use href="#vine" transform="translate(349 -2) scale(-1 1)"/><use href="#vine" transform="translate(316 -13) scale(.9)"/>
+ <path fill="url(#brick)" stroke="#271c44" stroke-width="3" d="M323 195v-49h4v-44h3V72h-6V54h8v6h10v-6h10v6h11v135z"/>
+ <path fill="#504467" d="M326 72h34v3h-34zM330 76h30v2h-30zM325 146h35v3h-35z"/>
+ <path fill="#efece0" d="M325 55h6v2h-6zM343 55h8v2h-8zM329 103h2v40h-2z"/>
+ <use href="#window" x="346" y="92"/><use href="#window" x="344" y="161"/>
+ <use href="#rock" transform="translate(279 192) scale(1.8)"/><use href="#rock" x="259" y="192"/><use href="#rock" x="300" y="194"/>
+ <path fill="#341836" d="M16 164h4v28h-4zM53 164h4v28h-4zM10 162h53v4H10zM10 168h53v4H10zM7 177h59v4H7z"/>
+ <path fill="#bb4c32" d="M10 162h53v2H10zM10 168h53v2H10zM7 177h59v2H7z"/>
+ <path fill="#f39c62" d="M10 161h53v1H10zM10 167h53v1H10zM7 176h59v1H7z"/>
+</svg>
