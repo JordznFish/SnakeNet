@@ -126,7 +126,7 @@ test('playing host and three guests complete a server-authoritative ten-question
   host.socket.emit('start');
 
   const opening = await host.state(phase('skills', 0));
-  assert.equal(opening.stars.length, 4);
+  assert.equal(opening.stars.length, 2);
   const occupied = new Set();
   for (const { body } of opening.players) {
     assert.equal(body.length, 10);
@@ -150,7 +150,7 @@ test('playing host and three guests complete a server-authoritative ten-question
       const rush = await host.state(phase('skills', round - 1));
       assert.equal(rush.rush, (round + 1) / 2);
       assert.equal(rush.totalRushes, 5);
-      assert.equal(rush.stars.length, 4);
+      assert.equal(rush.stars.length, 2);
       assert.equal(rush.fruits, undefined);
     }
     const preview = await host.state(phase('preview', round));
