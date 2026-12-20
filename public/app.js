@@ -245,7 +245,7 @@ function renderSkill(player) {
   button.disabled = !player.skill || !active || !player.body.length || player.stunned > state.now;
   setText('skill-name', names[kind]);
   setText('skill-key', player.skill ? (button.disabled ? 'On hold' : 'Space / Tap') :
-    kind === 'speed' ? 'Active' : state.round ? '—' : 'One per match');
+    kind === 'speed' ? 'Active' : state.rush && !player.used ? 'Grab a coin' : '—');
   button.title = hints[kind] || (player.used ? 'Skill already used' : 'Grab another coin to reroll');
   const c = byId('skill-icon').getContext('2d');
   c.clearRect(0, 0, 80, 80);
@@ -259,11 +259,12 @@ function renderGame() {
   const player = state.players.find(p => p.id === identity.id);
   const result = state.result;
   document.body.dataset.role = identity.role;
-  setText('round-label', !state.round ? 'Coin rush' : 'Question ' + state.round + ' / ' + state.total + (state.reward === 200 ? ' · Double points' : ''));
+  setText('round-label', state.rush ? 'Coin rush ' + state.rush + ' / ' + state.totalRushes :
+    'Question ' + state.round + ' / ' + state.total + (state.reward === 200 ? ' · Double points' : ''));
   setText('phase', phaseNames[state.phase]);
   setText('question', state.prompt ?? 'Grab a coin. Steal another to reroll!');
   setText('game-pin', 'Room ' + state.pin);
-  setText('arena-status', state.event || {ready:'Plan your route to a coin.', skills: player?.used ? 'Steal coins to deny rivals. No extra uses!' : 'One slot. Use Space or tap once per match. Crashing loses your skill.', preview:'Plan your route.', race:'Catch the correct fruit.', reveal:'Answer revealed.'}[state.phase]);
+  setText('arena-status', state.event || {ready:'Plan your route to a coin.', skills: player?.used ? 'Steal coins to deny rivals. No extra uses!' : 'One use until the next coin rush. Crashing loses your skill.', preview:'Plan your route.', race:'Catch the correct fruit.', reveal:'Answer revealed.'}[state.phase]);
   byId('controller').hidden = !player;
   if (player) {
     renderSkill(player);

@@ -146,6 +146,13 @@ test('playing host and three guests complete a server-authoritative ten-question
   const activeClients = activePlayers;
   let previous = [];
   for (let round = 1; round <= 10; round++) {
+    if (round % 2 === 1) {
+      const rush = await host.state(phase('skills', round - 1));
+      assert.equal(rush.rush, (round + 1) / 2);
+      assert.equal(rush.totalRushes, 5);
+      assert.equal(rush.stars.length, 4);
+      assert.equal(rush.fruits, undefined);
+    }
     const preview = await host.state(phase('preview', round));
     assert.equal(preview.total, 10);
     assert.deepEqual(preview.stars, []);

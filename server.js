@@ -12,6 +12,8 @@ const WIDTH = 32;
 const HEIGHT = 22;
 const TICK = 125;
 const ROUND_COUNT = 10;
+const QUESTIONS_PER_RUSH = 2;
+const SHELL_STEP = 0.5; // Four diagonal tiles per second at 8 Hz.
 const MIN_LENGTH = 10;
 const START_LENGTH = MIN_LENGTH;
 const penalizedLength = (length, loss) => Math.max(MIN_LENGTH, length - loss);
@@ -70,6 +72,8 @@ function createGame({ preview = 3000, skills = 5000, race = 15000, reveal = 3000
     io.to(room.pin).emit('state', {
       pin: room.pin, phase: room.phase, deadline: room.deadline, now,
       round: Math.min(room.index + 1, ROUND_COUNT), total: ROUND_COUNT, width: WIDTH, height: HEIGHT,
+      rush: ['ready', 'skills'].includes(room.phase) ? 1 + (room.index + 1) / QUESTIONS_PER_RUSH : null,
+      totalRushes: Math.ceil(ROUND_COUNT / QUESTIONS_PER_RUSH),
       reward: question?.reward, tickHz: 1000 / TICK,
       prompt: question?.prompt, fruits: question?.fruits,
       stars: room.stars, shells: room.shells?.map(({ x, y }) => ({ x, y })),
@@ -99,6 +103,19 @@ function createGame({ preview = 3000, skills = 5000, race = 15000, reveal = 3000
     }
   }
 
+  function coinRush(room, now) {
+    Object.assign(room, { phase: 'ready', deadline: now + preview, event: '', question: null, stars: [] });
+    for (const p of room.players.values()) {
+      Object.assign(p, { body: [], collected: false, used: false, boostedUntil: 0 });
+    }
+    for (const p of room.players.values()) {
+      if (!p.online) continue;
+      spawn(room, p);
+      const [x,y] = p.body[0];
+      room.stars.push({ x: x + 5 * p.dir[0], y: y + (y < HEIGHT / 2 ? 2 : -2) });
+    }
+  }
+
   function previewRound(room, now) {
     room.stars = [];
     room.index++;
@@ -109,10 +126,11 @@ function createGame({ preview = 3000, skills = 5000, race = 15000, reveal = 3000
     }
     const [prompt, correct, ...rest] = room.deck[room.index];
     const explanation = rest.pop();
-    const positions = fruitPositions(room.question?.positions, pickFruitCell);
+    const positions = fruitPositions(room.lastPositions, pickFruitCell);
+    room.lastPositions = positions;
     const fruits = shuffle([correct, ...rest]).map((label, i) =>
       ({ letter: 'ABCD'[i], label, ...positions[i] }));
-    room.question = { prompt, positions, fruits, correct, explanation,
+    room.question = { prompt, fruits, correct, explanation,
       reward: room.index === ROUND_COUNT - 1 ? 200 : 100 };
     Object.assign(room, { phase: 'preview', deadline: now + preview, event: '', result: null });
     for (const p of room.players.values()) p.body = [];
@@ -133,7 +151,7 @@ function createGame({ preview = 3000, skills = 5000, race = 15000, reveal = 3000
   function checkShellHits(shell, players, now) {
     for (const p of players) {
       if (p.id === shell.launcher) continue;
-      const touching = p.body.some(([x,y]) => x === shell.x && y === shell.y);
+      const touching = p.body.some(([x,y]) => x === shell.tileX && y === shell.tileY);
       if (!touching) shell.contacts.delete(p.id);
       else if (!shell.contacts.has(p.id)) {
         shell.contacts.add(p.id);
@@ -146,18 +164,20 @@ function createGame({ preview = 3000, skills = 5000, race = 15000, reveal = 3000
   function move(room, now) {
     const players = [...room.players.values()].filter(p => p.online);
     for (const p of players) if (!p.body.length && now >= p.respawn) spawn(room, p);
-    // Resolve each tile separately so fast shells and boosted snakes cannot skip hits.
     for (const shell of room.shells) {
-      for (let i = 0; i < 2; i++) {
-        const hitX = shell.x + shell.dx < 0 || shell.x + shell.dx >= WIDTH;
-        const hitY = shell.y + shell.dy < 0 || shell.y + shell.dy >= HEIGHT;
-        if (hitX) shell.dx *= -1;
-        if (hitY) shell.dy *= -1;
-        if (hitX || hitY) shell.launcher = null;
-        shell.x += shell.dx;
-        shell.y += shell.dy;
-        checkShellHits(shell, players, now);
+      const hitX = shell.x + shell.dx < 0 || shell.x + shell.dx > WIDTH - 1;
+      const hitY = shell.y + shell.dy < 0 || shell.y + shell.dy > HEIGHT - 1;
+      if (hitX) shell.dx *= -1;
+      if (hitY) shell.dy *= -1;
+      if (hitX || hitY) shell.launcher = null;
+      shell.x += shell.dx;
+      shell.y += shell.dy;
+      // Keep collision checks on the last fully reached tile between centers.
+      if (Number.isInteger(shell.x)) {
+        shell.tileX = shell.x;
+        shell.tileY = shell.y;
       }
+      checkShellHits(shell, players, now);
     }
     step(room, players, now, false);
     if (room.phase === 'reveal') return;
@@ -240,7 +260,9 @@ function createGame({ preview = 3000, skills = 5000, race = 15000, reveal = 3000
         if (now >= room.deadline) revealRound(room, room.deadline);
         else move(room, now);
       } else if (room.phase === 'reveal' && now >= room.deadline) {
-        previewRound(room, room.deadline);
+        const completed = room.index + 1;
+        if (completed < ROUND_COUNT && completed % QUESTIONS_PER_RUSH === 0) coinRush(room, room.deadline);
+        else previewRound(room, room.deadline);
       } else if (room.phase === 'lobby' || room.phase === 'finished') continue;
       publish(room);
     }
@@ -294,17 +316,12 @@ function createGame({ preview = 3000, skills = 5000, race = 15000, reveal = 3000
       const online = [...room.players.values()].filter(p => p.online);
       if (online.length < 2) return;
       room.players = new Map(online.map(p => [p.id, p]));
-      Object.assign(room, { index: -1, phase: 'ready', deadline: Date.now() + preview,
-        event: '', question: null, stars: [], shells: [] });
+      Object.assign(room, { index: -1, lastPositions: [], shells: [] });
       for (const p of online) {
         resetSkill(p);
         Object.assign(p, { score: 0, length: START_LENGTH, body: [] });
       }
-      for (const p of online) {
-        spawn(room, p);
-        const [x,y] = p.body[0];
-        room.stars.push({ x: x + 5 * p.dir[0], y: y + (y < HEIGHT / 2 ? 2 : -2) });
-      }
+      coinRush(room, Date.now());
       room.deck = shuffle(questions).slice(0, ROUND_COUNT);
       publish(room);
     });
@@ -317,7 +334,8 @@ function createGame({ preview = 3000, skills = 5000, race = 15000, reveal = 3000
         // Fire forward at 45 degrees, angling toward the center on the other axis.
         const dx = player.dir[0] || (x < WIDTH / 2 ? 1 : -1);
         const dy = player.dir[1] || (y < HEIGHT / 2 ? 1 : -1);
-        room.shells.push({ x, y, dx, dy, launcher: player.id, contacts: new Set() });
+        room.shells.push({ x, y, tileX: x, tileY: y, dx: dx * SHELL_STEP, dy: dy * SHELL_STEP,
+          launcher: player.id, contacts: new Set() });
       } else if (player.skill === 'speed') player.boostedUntil = now + 1000;
       player.skill = null;
       player.used = true;
