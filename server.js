@@ -12,11 +12,14 @@ const WIDTH = 32;
 const HEIGHT = 22;
 const TICK = 125;
 const ROUND_COUNT = 10;
-const SKILLS = ['shell', 'speed', 'gold'];
+const MIN_LENGTH = 10;
+const START_LENGTH = MIN_LENGTH;
+const penalizedLength = (length, loss) => Math.max(MIN_LENGTH, length - loss);
+const SKILLS = ['shell', 'speed'];
 const COLORS = ['#3669f6', '#ef4765', '#9451da', '#f58a18'];
 const DIRS = { up: [0,-1], down: [0,1], left: [-1,0], right: [1,0] };
 const SPAWNS = [[5,5,1],[26,16,-1],[26,5,-1],[5,16,1]];
-// All snakes spawn horizontally. Reserve both lanes for bodies, straight runs and respawns.
+// Tails bend into the fruit-free wall margin. Reserve the horizontal lanes too.
 const SPAWN_ROWS = new Set(SPAWNS.map(([, y]) => y));
 const same = (a,b) => a[0] === b[0] && a[1] === b[1];
 const shuffle = items => {
@@ -72,8 +75,8 @@ function createGame({ preview = 3000, skills = 5000, race = 15000, reveal = 3000
       stars: room.stars, shells: room.shells?.map(({ x, y }) => ({ x, y })),
       result: room.phase === 'reveal' ? room.result : undefined,
       players: [...room.players.values()].map(({ id, name, color, score, body, stunned, respawn, online,
-        skill, collected, used, boostedUntil, double, pingMs, pingAt }) =>
-        ({ id, name, color, score, body, stunned, respawn, online, skill, collected, used, boostedUntil, double,
+        skill, skillRoll, collected, used, boostedUntil, pingMs, pingAt }) =>
+        ({ id, name, color, score, body, stunned, respawn, online, skill, skillRoll, collected, used, boostedUntil,
           pingMs: online && now - pingAt < 3000 ? pingMs : null })),
       event: room.event,
     });
@@ -82,7 +85,12 @@ function createGame({ preview = 3000, skills = 5000, race = 15000, reveal = 3000
   function spawn(room, player) {
     const slots = [SPAWNS[player.slot], ...SPAWNS.filter((_, slot) => slot !== player.slot)];
     for (const [x,y,dx] of slots) {
-      const body = Array.from({ length: Math.min(5, player.length) }, (_, i) => [x - dx*i,y]);
+      const toWall = dx === 1 ? x : WIDTH - 1 - x;
+      const towardCorner = y < HEIGHT / 2 ? -1 : 1;
+      const body = Array.from({ length: Math.min(START_LENGTH, player.length) }, (_, i) => [
+        x - dx * Math.min(i, toWall),
+        y + towardCorner * Math.max(0, i - toWall),
+      ]);
       const blocked = [...room.players.values()].some(other => other !== player &&
         other.body.some(cell => body.some(part => same(cell, part))));
       if (blocked) continue;
@@ -119,7 +127,7 @@ function createGame({ preview = 3000, skills = 5000, race = 15000, reveal = 3000
   }
 
   function resetSkill(p) {
-    Object.assign(p, { collected: false, used: false, skill: null, boostedUntil: 0, double: false });
+    Object.assign(p, { collected: false, used: false, skill: null, skillRoll: 0, boostedUntil: 0 });
   }
 
   function checkShellHits(shell, players, now) {
@@ -141,12 +149,11 @@ function createGame({ preview = 3000, skills = 5000, race = 15000, reveal = 3000
     // Resolve each tile separately so fast shells and boosted snakes cannot skip hits.
     for (const shell of room.shells) {
       for (let i = 0; i < 2; i++) {
-        if (shell.x + shell.dx < 0 || shell.x + shell.dx >= WIDTH ||
-            shell.y + shell.dy < 0 || shell.y + shell.dy >= HEIGHT) {
-          shell.dx *= -1;
-          shell.dy *= -1;
-          shell.launcher = null;
-        }
+        const hitX = shell.x + shell.dx < 0 || shell.x + shell.dx >= WIDTH;
+        const hitY = shell.y + shell.dy < 0 || shell.y + shell.dy >= HEIGHT;
+        if (hitX) shell.dx *= -1;
+        if (hitY) shell.dy *= -1;
+        if (hitX || hitY) shell.launcher = null;
         shell.x += shell.dx;
         shell.y += shell.dy;
         checkShellHits(shell, players, now);
@@ -180,7 +187,7 @@ function createGame({ preview = 3000, skills = 5000, race = 15000, reveal = 3000
     for (const step of moving) {
       const { p, body } = step;
       if (crashed.includes(step)) {
-        Object.assign(p, { body: [], length: Math.max(2, p.length - 2), respawn: now + 750, skill: null });
+        Object.assign(p, { body: [], length: penalizedLength(p.length, 2), respawn: now + 750, skill: null });
         room.event = p.name + ' crashed. Respawning…';
       } else {
         p.body = body;
@@ -194,15 +201,17 @@ function createGame({ preview = 3000, skills = 5000, race = 15000, reveal = 3000
         if (index !== -1) {
           room.stars.splice(index, 1);
           p.collected = true;
-          if (!p.used) p.skill = rollSkill();
+          if (!p.used) {
+            p.skill = rollSkill();
+            p.skillRoll++; // A reroll can award the same item twice.
+          }
         }
         continue;
       }
       const fruit = room.question.fruits.find(f => f.x === x && f.y === y);
       if (!fruit) continue;
       if (fruit.label === room.question.correct) {
-        const points = room.question.reward * (p.double ? 2 : 1);
-        p.double = false;
+        const points = room.question.reward;
         p.score += points;
         p.length += 2;
         revealRound(room, now, p, points);
@@ -210,7 +219,7 @@ function createGame({ preview = 3000, skills = 5000, race = 15000, reveal = 3000
       }
       room.question.fruits = room.question.fruits.filter(f => f !== fruit);
       p.score -= 30;
-      p.length = Math.max(2, p.length - 1);
+      p.length = penalizedLength(p.length, 1);
       p.body = p.body.slice(0, p.length);
       p.stunned = Math.max(p.stunned, now + 1000);
       room.event = p.name + ' chose ' + fruit.letter + ' (−30).';
@@ -253,7 +262,7 @@ function createGame({ preview = 3000, skills = 5000, race = 15000, reveal = 3000
       let pin;
       do { pin = String(randomInt(100000, 1000000)); } while (rooms.has(pin));
       room = { pin, host: socket.id, players: new Map(), phase: 'lobby', index: -1 };
-      player = { id: socket.id, name, slot: 0, color: COLORS[0], score: 0, length: 3, body: [], online: true };
+      player = { id: socket.id, name, slot: 0, color: COLORS[0], score: 0, length: START_LENGTH, body: [], online: true };
       room.players.set(player.id, player);
       rooms.set(pin, room);
       socket.join(pin);
@@ -274,7 +283,7 @@ function createGame({ preview = 3000, skills = 5000, race = 15000, reveal = 3000
       }
       const slot = SPAWNS.findIndex((_, i) => ![...target.players.values()].some(p => p.slot === i));
       room = target;
-      player = { id: socket.id, name, slot, color: COLORS[slot], score: 0, length: 3, body: [], online: true };
+      player = { id: socket.id, name, slot, color: COLORS[slot], score: 0, length: START_LENGTH, body: [], online: true };
       room.players.set(player.id, player);
       socket.join(room.pin);
       ack({ id: player.id });
@@ -289,7 +298,7 @@ function createGame({ preview = 3000, skills = 5000, race = 15000, reveal = 3000
         event: '', question: null, stars: [], shells: [] });
       for (const p of online) {
         resetSkill(p);
-        Object.assign(p, { score: 0, length: 3, body: [] });
+        Object.assign(p, { score: 0, length: START_LENGTH, body: [] });
       }
       for (const p of online) {
         spawn(room, p);
@@ -305,10 +314,11 @@ function createGame({ preview = 3000, skills = 5000, race = 15000, reveal = 3000
           !player?.skill || !player.body.length || now < player.stunned) return;
       if (player.skill === 'shell') {
         const [x,y] = player.body[0];
-        const [dx,dy] = player.dir;
+        // Fire forward at 45 degrees, angling toward the center on the other axis.
+        const dx = player.dir[0] || (x < WIDTH / 2 ? 1 : -1);
+        const dy = player.dir[1] || (y < HEIGHT / 2 ? 1 : -1);
         room.shells.push({ x, y, dx, dy, launcher: player.id, contacts: new Set() });
       } else if (player.skill === 'speed') player.boostedUntil = now + 1000;
-      else if (player.skill === 'gold') player.double = true;
       player.skill = null;
       player.used = true;
       publish(room);
@@ -361,5 +371,5 @@ if (require.main === module) {
     }
   });
 }
-module.exports = { createGame, fruitPositions };
+module.exports = { createGame, fruitPositions, penalizedLength };
 

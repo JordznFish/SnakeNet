@@ -19,16 +19,16 @@ The first install downloads the dependencies. The game runs over your local netw
 
 ## Match rules
 
-- A 3-second countdown opens a 5-second star rush before the ten questions. One star spawns per player. The rush ends early when all stars are gone or everyone online has collected one. Leftover stars disappear.
-- Every pickup removes a star for everyone and rerolls your single unused skill, possibly giving the same skill again. A crash loses your held skill, but you can collect another if stars remain. Unused skills carry across questions.
-- Press Space or tap the top-right skill button once per match during the rush or a race. After using your skill you can still take stars away from rivals, but you cannot use a second skill.
-- Ricochet launches a shell straight ahead. It bounces off walls for the rest of the match, stunning snakes for 2 seconds on contact, including its owner after a bounce. Shells pause between races.
-- Red mushroom doubles speed for 1 second. Gold mushroom doubles the next correct capture, including the final question. Wrong answers still cost 30 points.
+- A 3-second countdown opens a 5-second coin rush before the ten questions. One coin spawns per player. The rush ends early when all coins are gone or everyone online has collected one. Leftover coins disappear.
+- Every pickup removes a coin for everyone and rerolls your single unused skill, possibly giving the same skill again. A crash loses your held skill, but you can collect another if coins remain. Unused skills carry across questions.
+- Press Space or tap the top-right skill button once per match during the rush or a race. After using your skill you can still take coins away from rivals, but you cannot use a second skill.
+- Ricochet launches a shell diagonally forward at 45 degrees, angled toward the middle of the board. It bounces off walls for the rest of the match, stunning snakes for 2 seconds on contact, including its owner after a bounce. Shells pause between races.
+- The red mushroom doubles speed for 1 second.
 - The ten networking questions and their answer labels are shuffled each match.
 - Each round places one fruit per quadrant, at least five tiles apart (straight-line distance) and two tiles from the walls. The server skips the snakes' starting rows and all four positions from the previous round.
 - Each question has a 3-second preview, up to a 15-second race, and a 3-second answer reveal. Capturing the correct fruit ends the race early. The full match takes about 3 minutes 38 seconds if every round times out.
 - A correct capture gives 100 points and adds two segments to the snake's target length. The final answer is worth 200 points. Only one player can score a correct capture per question. If two heads reach the same tile on the same tick, both crash.
-- A wrong answer costs 30 points, one segment, and a one-second pause. The wrong fruit disappears for everyone for the rest of the round. A collision removes two segments and starts a short respawn. Minimum length is two.
+- Snakes start at 10 segments and cannot shrink below 10. A wrong answer removes up to one segment, costs 30 points and pauses the snake for one second. The wrong fruit disappears for everyone for the rest of the round. A collision removes up to two segments and starts a short respawn.
 - The leaderboard ranks players by total points. Equal scores share a place.
 
 ## Animation and sound

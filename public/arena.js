@@ -9,10 +9,10 @@ function createArena(board, demo) {
   const lawn = grass.getContext('2d');
   for (let y = 0; y < 22; y++) {
     for (let x = 0; x < 32; x++) {
-      lawn.fillStyle = (x+y)%2 ? '#a7d957' : '#b7e569';
+      lawn.fillStyle = (x+y)%2 ? '#d7d9cd' : '#e1e3d9';
       lawn.fillRect(x*30, y*30, 30, 30);
       if ((x*37+y*23)%31 === 7) {
-        lawn.fillStyle = '#608b2826';
+        lawn.fillStyle = '#736d7a21';
         lawn.fillRect(x*30+9,y*30+12,3,5);
         lawn.fillRect(x*30+15,y*30+10,3,5);
       }
@@ -154,30 +154,38 @@ function createArena(board, demo) {
     c.fillText(item.label,cx,y-39,w-16);
   }
 
+  // A two-tile step can hit a wall halfway through and return to the same coordinate.
+  function shellAxis(from, to, size, t) {
+    if (from !== to) return mix(from, to, t);
+    const wall = from === 1 ? 0 : from === size-2 ? size-1 : from;
+    return mix(from, wall, 1-Math.abs(2*t-1));
+  }
+
   function paint(now) {
     const time = reduced.matches ? 0 : now;
     if (screenName === 'home') {
       const c = demo.getContext('2d');
       c.save();
+      c.clearRect(0,0,demo.width,demo.height);
       c.scale(1.6,1.6);
-      c.drawImage(grass,0,0);
-      const wiggle = Math.sin(time/950)*.55;
-      snake(c,{color:'#3669f6',body:[[7+wiggle,2],[6,2],[5,2],[4,2],[4,3],[4,4],[4,5],[3,5],[2,5],[1,5]]},null,1,time);
-      snake(c,{color:'#ef4765',body:[[12-wiggle,5],[13,5],[14,5],[15,5],[15,4],[15,3],[15,2],[16,2],[17,2],[18,2]]},null,1,time+500);
-      fruit(c,{x:9,y:2,letter:'A'},false,time,false);
-      fruit(c,{x:10,y:5,letter:'B'},false,time,false);
-      for (const [x,y] of [[1,1],[6,6],[13,1],[18,6]]) drawToken(c,'star',center(x),center(y),24+2*Math.sin(time/300+x));
+      const wiggle = Math.sin(time/850)*.35;
+      snake(c,{color:'#3669f6',body:[[6+wiggle,1],[5,1],[4,1],[4,2],[3,2],[2,2],[2,1],[1,1]]},null,1,time);
+      snake(c,{color:'#ef4765',body:[[13-wiggle,1],[14,1],[15,1],[15,0],[16,0],[17,0],[17,1],[18,1]]},null,1,time+500);
+      for (const x of [8,11]) drawToken(c,'coin',center(x),center(1)+Math.sin(time/240+x)*3,37);
       c.restore();
     } else if (screenName === 'game' && current) {
       const c = board.getContext('2d');
       const t = reduced.matches ? 1 : Math.min(1,Math.max(0,now-started)*current.tickHz/1000);
       c.drawImage(grass,0,0);
-      for (const s of current.stars) drawToken(c,'star',center(s.x),center(s.y),32+3*Math.sin(time/190+s.x));
+      for (const s of current.stars) drawToken(c,'coin',center(s.x),center(s.y)+Math.sin(time/220+s.x)*2,compact.matches ? 44 : 34);
       for (const f of current.fruits ?? []) fruit(c,f,f.letter===current.result?.letter,time,!compact.matches);
       for (const p of current.players) snake(c,p,previous?.players.find(o=>o.id===p.id),t,time);
       current.shells.forEach((s,i) => {
         const old = previous?.shells[i] ?? s;
-        drawToken(c,'shell',center(mix(old.x,s.x,t)),center(mix(old.y,s.y,t)),30);
+        const moving = old.x !== s.x || old.y !== s.y;
+        const x = moving ? shellAxis(old.x,s.x,current.width,t) : s.x;
+        const y = moving ? shellAxis(old.y,s.y,current.height,t) : s.y;
+        drawToken(c,'shell',center(x),center(y),30);
       });
       bursts = bursts.filter(b => now-b.at < 420);
       for (const b of bursts) {
@@ -201,6 +209,7 @@ function createArena(board, demo) {
     request = requestAnimationFrame(animate);
   }
   reduced.addEventListener('change', () => screen(screenName));
+  document.getElementById('coin').addEventListener('load', () => paint(performance.now()));
   screen('home');
   return { update, screen };
 }

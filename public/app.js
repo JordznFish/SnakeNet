@@ -14,6 +14,9 @@ const network = monitorConnection(socket);
 const arena = createArena(byId('board'), byId('demo-board'));
 const sound = createSound(byId('sound'));
 let received = 0;
+let rollFrame = 0;
+let lastRoll = 0;
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 
 if (/^[0-9]{6}$/.test(queryPin ?? '')) byId('pin').value = queryPin;
 
@@ -23,7 +26,12 @@ function setText(id, value) {
 }
 
 function screen(id) {
-  if (activeScreen !== id) arena.screen(id);
+  if (activeScreen !== id) {
+    stopRoll();
+    lastRoll = 0;
+    arena.screen(id);
+    window.scrollTo(0, 0);
+  }
   activeScreen = id;
   byId('inspector').hidden = id === 'game';
   for (const name of screens) byId(name).hidden = id !== name;
@@ -180,20 +188,68 @@ function renderAnswers() {
   }));
 }
 
+function stopRoll() {
+  cancelAnimationFrame(rollFrame);
+  rollFrame = 0;
+  byId('skill').classList.remove('rolling');
+}
+
+function spinSkill(result) {
+  const button = byId('skill');
+  const c = byId('skill-icon').getContext('2d');
+  const other = result === 'speed' ? 'shell' : 'speed';
+  const start = performance.now();
+  let lastStep = -1;
+  button.disabled = true;
+  button.title = 'Rolling for a skill';
+  button.classList.add('rolling');
+  setText('skill-name', 'Rolling…');
+  setText('skill-key', 'Coin rush');
+  function spin(now) {
+    const t = Math.min(1, Math.max(0, now - start) / 1200);
+    if (t === 1 || reducedMotion.matches) {
+      stopRoll();
+      renderSkill(state.players.find(p => p.id === identity.id));
+      sound.rollEnd();
+      return;
+    }
+    // Nine vertical steps, decelerating onto the server's chosen item.
+    const position = 9 * (1 - (1-t)**2);
+    const step = Math.floor(position);
+    if (step !== lastStep) sound.rollTick();
+    lastStep = step;
+    c.clearRect(0, 0, 80, 80);
+    c.globalAlpha = 1;
+    const y = 40 + 80 * (position - step);
+    drawToken(c, step % 2 ? result : other, 40, y, 76);
+    drawToken(c, step % 2 ? other : result, 40, y-80, 76);
+    rollFrame = requestAnimationFrame(spin);
+  }
+  rollFrame = requestAnimationFrame(spin);
+}
+
 function renderSkill(player) {
+  if (!player.skill && rollFrame) stopRoll();
+  if (player.skill && player.skillRoll !== lastRoll) {
+    stopRoll();
+    lastRoll = player.skillRoll;
+    if (!reducedMotion.matches) return spinSkill(player.skill);
+    sound.rollEnd();
+  }
+  if (rollFrame) return;
   const button = byId('skill');
   const active = ['skills', 'race'].includes(state.phase);
-  const kind = player.skill || (player.double ? 'gold' : player.boostedUntil > state.now ? 'speed' : 'star');
-  const names = { shell: 'Ricochet', speed: 'Speed ×2', gold: 'Points ×2', star: player.used ? 'Used' : player.collected ? 'Lost' : 'No skill' };
-  const hints = { shell: 'Stun for 2s', speed: 'Boost for 1s', gold: 'Next correct answer' };
+  const kind = player.skill || (player.boostedUntil > state.now ? 'speed' : 'coin');
+  const names = { shell: 'Ricochet', speed: 'Speed ×2', coin: player.used ? 'Used' : player.collected ? 'Lost' : 'No skill' };
+  const hints = { shell: 'Stun for 2s', speed: 'Boost for 1s' };
   button.disabled = !player.skill || !active || !player.body.length || player.stunned > state.now;
   setText('skill-name', names[kind]);
   setText('skill-key', player.skill ? (button.disabled ? 'On hold' : 'Space / Tap') :
-    player.double ? 'Next correct' : kind === 'speed' ? 'Active' : state.round ? '—' : 'One per match');
-  button.title = hints[kind] || (player.used ? 'Skill already used' : 'Grab another star to reroll');
+    kind === 'speed' ? 'Active' : state.round ? '—' : 'One per match');
+  button.title = hints[kind] || (player.used ? 'Skill already used' : 'Grab another coin to reroll');
   const c = byId('skill-icon').getContext('2d');
   c.clearRect(0, 0, 80, 80);
-  c.globalAlpha = kind === 'star' ? .4 : 1;
+  c.globalAlpha = kind === 'coin' ? .4 : 1;
   drawToken(c, kind, 40, 40, 80);
 }
 
@@ -203,11 +259,11 @@ function renderGame() {
   const player = state.players.find(p => p.id === identity.id);
   const result = state.result;
   document.body.dataset.role = identity.role;
-  setText('round-label', !state.round ? 'Star rush' : 'Question ' + state.round + ' / ' + state.total + (state.reward === 200 ? ' · Double points' : ''));
+  setText('round-label', !state.round ? 'Coin rush' : 'Question ' + state.round + ' / ' + state.total + (state.reward === 200 ? ' · Double points' : ''));
   setText('phase', phaseNames[state.phase]);
-  setText('question', state.prompt ?? 'Grab a star. Steal another to reroll!');
+  setText('question', state.prompt ?? 'Grab a coin. Steal another to reroll!');
   setText('game-pin', 'Room ' + state.pin);
-  setText('arena-status', state.event || {ready:'Plan your route to a star.', skills: player?.used ? 'Steal stars to deny rivals. No extra uses!' : 'One slot. Use Space or tap once per match. Crashing loses your skill.', preview:'Plan your route.', race:'Catch the correct fruit.', reveal:'Answer revealed.'}[state.phase]);
+  setText('arena-status', state.event || {ready:'Plan your route to a coin.', skills: player?.used ? 'Steal coins to deny rivals. No extra uses!' : 'One slot. Use Space or tap once per match. Crashing loses your skill.', preview:'Plan your route.', race:'Catch the correct fruit.', reveal:'Answer revealed.'}[state.phase]);
   byId('controller').hidden = !player;
   if (player) {
     renderSkill(player);
@@ -226,7 +282,7 @@ function renderGame() {
   if (seen !== phaseKey) {
     seen = phaseKey;
     if (state.fruits) renderAnswers();
-    else byId('answers').innerHTML = '<p>🐚 Ricochet · Stun for 2s</p><p>🍄 Red · Double speed for 1s</p><p>✨ Gold · Double your next correct score</p>';
+    else byId('answers').innerHTML = '<p>🐚 Diagonal shell · Stun for 2s</p><p>🍄 Red · Double speed for 1s</p>';
     byId('reveal').hidden = !result;
     if (result) {
       setText('revealed-answer', result.letter + ' · ' + result.correct);
@@ -259,7 +315,17 @@ function render() {
 function clock() {
   if (activeScreen !== 'game' || !state) return;
   const remaining = Math.max(0, state.deadline - state.now - (performance.now() - received));
-  setText('timer', String(Math.ceil(remaining / 1000)).padStart(2, '0') + 's');
+  const seconds = Math.ceil(remaining / 1000);
+  setText('timer', String(seconds).padStart(2, '0') + 's');
+  const countdown = byId('countdown');
+  const show = (state.phase === 'ready' || state.phase === 'preview') && seconds > 0;
+  if (show && (countdown.hidden || countdown.textContent !== String(seconds))) {
+    // Start one animation per digit, independent of the server's 8 Hz updates.
+    const digit = document.createElement('span');
+    digit.textContent = seconds;
+    countdown.replaceChildren(digit);
+  }
+  countdown.hidden = !show;
   byId('timer').classList.toggle('urgent', state.phase === 'race' && remaining <= 4000);
 }
 setInterval(clock, 100);
@@ -294,6 +360,14 @@ document.addEventListener('keydown', event => {
 
 function drawToken(c, kind, x, y, size) {
   c.save();
+  if (kind === 'coin') {
+    const coin = byId('coin');
+    const side = Math.round(size);
+    c.imageSmoothingEnabled = false;
+    if (coin.naturalWidth) c.drawImage(coin, Math.round(x-side/2), Math.round(y-side/2), side, side);
+    c.restore();
+    return;
+  }
   c.translate(x, y);
   c.scale(size / 32, size / 32);
   c.lineWidth = 1.5;
@@ -314,12 +388,12 @@ function drawToken(c, kind, x, y, size) {
     shape('M-15 5 Q0 1 15 5 L13 10 Q0 14 -13 10 Z', '#dbfff0');
   } else {
     shape('M-5 -2 L5 -2 Q12 14 0 14 Q-12 14 -5 -2', '#fff3d7');
-    shape('M-14 2 C-15 -19 15 -19 14 2 Q0 6 -14 2', kind === 'speed' ? '#ff504e' : '#ffc438');
+    shape('M-14 2 C-15 -19 15 -19 14 2 Q0 6 -14 2', '#ff504e');
     c.fillStyle = '#fff';
     c.font = 'bold 12px system-ui';
     c.textAlign = 'center';
     c.textBaseline = 'middle';
-    c.fillText(kind === 'speed' ? '»' : '×2', 0, -4);
+    c.fillText('\u00bb', 0, -4);
   }
   c.restore();
 }

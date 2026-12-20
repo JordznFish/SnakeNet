@@ -142,41 +142,38 @@ function skillMatch(t, skill, count = 2) {
   return { clients, state, tick };
 }
 
-test('all pickups end star rush early, gold doubles only the next correct score', t => {
-  const { clients, state, tick } = skillMatch(t, 'gold', 4);
+test('all pickups end coin rush early and unused skills carry across questions', t => {
+  const { clients, state, tick } = skillMatch(t, 'shell', 4);
   clients.forEach((s, i) => s.emit('turn', ['down', 'up', 'down', 'up'][i]));
   tick(2);
   assert.equal(state().phase, 'preview');
   assert.equal(state().round, 1);
   assert.deepEqual(state().stars, []);
-  assert.ok(state().players.every(p => p.skill === 'gold'));
+  assert.ok(state().players.every(p => p.skill === 'shell'));
   const answer = require('../questions').find(q => q[0] === state().prompt)[1];
   const fruit = state().fruits.find(f => f.label === answer);
   const i = state().players.findIndex(p =>
     Math.abs(p.body[0][0] - fruit.x) === 5 && Math.abs(p.body[0][1] - fruit.y) === 2);
   clients[i].emit('useSkill');
-  assert.equal(state().players[i].skill, 'gold');
+  assert.equal(state().players[i].skill, 'shell');
   tick();
-  clients[i].emit('useSkill');
-  assert.equal(state().players[i].double, true);
   tick(5);
   clients[i].emit('turn', fruit.y === 3 ? 'up' : 'down');
   tick(2);
-  assert.equal(state().result.points, 200);
-  assert.equal(state().players[i].score, 200);
-  assert.equal(state().players[i].double, false);
+  assert.equal(state().result.points, 100);
+  assert.equal(state().players[i].score, 100);
   tick(24);
   assert.equal(state().round, 2);
-  assert.equal(state().players[(i+1)%4].skill, 'gold');
+  assert.equal(state().players[(i+1)%4].skill, 'shell');
 });
 
 for (const useFirst of [false, true]) {
   test(useFirst ? 'stealing after use does not refill the slot' : 'stealing the last star rerolls the held skill', t => {
-    const rolls = ['gold', 'shell'];
+    const rolls = ['shell', 'speed'];
     const { clients: [host], state, tick } = skillMatch(t, () => rolls.shift());
     host.emit('turn', 'down');
     tick(2);
-    assert.equal(state().players[0].skill, 'gold');
+    assert.equal(state().players[0].skill, 'shell');
     assert.deepEqual(state().stars, [{ x: 21, y: 14 }]);
     if (useFirst) host.emit('useSkill');
     host.emit('turn', 'right');
@@ -186,11 +183,12 @@ for (const useFirst of [false, true]) {
     assert.equal(state().phase, 'preview');
     assert.deepEqual(state().stars, []);
     assert.equal(state().players[1].collected, false);
-    assert.equal(state().players[0].skill, useFirst ? null : 'shell');
+    assert.equal(state().players[0].skill, useFirst ? null : 'speed');
+    assert.equal(state().players[0].skillRoll, useFirst ? 1 : 2);
     tick();
     host.emit('useSkill');
-    assert.equal(state().shells.length, useFirst ? 0 : 1);
-    assert.equal(state().players[0].double, useFirst);
+    assert.equal(state().shells.length, useFirst ? 1 : 0);
+    assert.equal(state().players[0].boostedUntil > state().now, !useFirst);
   });
 }
 
@@ -211,23 +209,29 @@ test('death removes the held skill and a timeout clears remaining stars', t => {
   assert.deepEqual(state().shells, []);
 });
 
-test('a single shell bounces, stuns for two seconds and persists into questions', t => {
-  const { clients: [host], state, tick } = skillMatch(t, 'shell');
+test('a diagonal shell stuns for two seconds, reflects on each axis and persists', t => {
+  const { clients: [host, guest], state, tick } = skillMatch(t, 'shell');
   host.emit('turn', 'down');
   tick(2);
+  guest.emit('turn', 'left');
   host.emit('useSkill');
   host.emit('useSkill');
-  tick(7);
-  assert.deepEqual(state().shells, [{ x: 10, y: 21 }]);
-  tick(3);
-  assert.equal(state().shells[0].y, 15);
-  assert.equal(state().players[0].stunned - state().now, 2000);
-  const body = state().players[0].body;
-  tick(15);
-  assert.deepEqual(state().players[0].body, body);
   tick();
-  assert.notDeepEqual(state().players[0].body, body);
-  tick(7);
+  assert.deepEqual(state().shells, [{ x: 12, y: 9 }]);
+  tick(5);
+  assert.equal(state().players[1].stunned - state().now, 2000);
+  const body = state().players[1].body;
+  tick();
+  assert.deepEqual(state().shells, [{ x: 24, y: 21 }]);
+  tick();
+  assert.deepEqual(state().shells, [{ x: 26, y: 19 }]);
+  tick(3);
+  assert.deepEqual(state().shells, [{ x: 30, y: 13 }]);
+  tick(10);
+  assert.deepEqual(state().players[1].body, body);
+  tick();
+  assert.notDeepEqual(state().players[1].body, body);
+  tick(11);
   assert.equal(state().phase, 'preview');
   assert.equal(state().shells.length, 1);
 });
