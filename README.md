@@ -19,10 +19,10 @@ The first install downloads the dependencies. The game runs over your local netw
 
 ## Match rules
 
-- A 3-second countdown opens a 5-second coin rush before questions 1, 3, 5, 7 and 9. One coin spawns per online player. The rush ends early when all coins are gone or everyone online has collected one. Leftover coins disappear.
+- A 3-second countdown opens a 5-second coin rush before questions 1, 3, 5, 7 and 9. Each rush starts with half the online player count rounded down, with a minimum of one coin. Two or three players compete for one central coin. Four players compete for two coins on opposite sides. The rush ends early when all coins are gone or everyone online has collected one. Leftover coins disappear.
 - Every pickup removes a coin for everyone and rerolls your single unused skill, possibly giving the same skill again. A crash loses your held skill, but you can collect another if coins remain. Unused skills carry across questions.
 - Press Space or tap the top-right skill button once during each rush or its two races. After using your skill you can still take coins away from rivals. Each new rush restores one use. An unused skill carries over, but uses do not stack.
-- Ricochet launches a shell diagonally forward at 45 degrees, angled toward the middle of the board. It moves four diagonal steps per second and bounces off walls for the rest of the match, stunning snakes for 2 seconds on contact, including its owner after a bounce. Shells move during coin rushes and races and pause during countdowns and reveals.
+- Ricochet launches a shell diagonally forward at 45 degrees, angled toward the middle of the board. It moves 16 diagonal steps per second and bounces off walls for the rest of the match, stunning snakes for 2 seconds on contact, including its owner after a bounce. Shells move during coin rushes and races and pause during countdowns and reveals.
 - The red mushroom doubles speed for 1 second.
 - The ten networking questions and their answer labels are shuffled each match.
 - Each round places one fruit per quadrant, at least five tiles apart (straight-line distance) and two tiles from the walls. The server skips the snakes' starting rows and all four positions from the previous round.

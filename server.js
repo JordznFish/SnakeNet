@@ -13,7 +13,7 @@ const HEIGHT = 22;
 const TICK = 125;
 const ROUND_COUNT = 10;
 const QUESTIONS_PER_RUSH = 2;
-const SHELL_STEP = 0.5; // Four diagonal tiles per second at 8 Hz.
+const SHELL_STEPS_PER_TICK = 2; // 16 diagonal steps per second at 8 Hz.
 const MIN_LENGTH = 10;
 const START_LENGTH = MIN_LENGTH;
 const penalizedLength = (length, loss) => Math.max(MIN_LENGTH, length - loss);
@@ -108,11 +108,18 @@ function createGame({ preview = 3000, skills = 5000, race = 15000, reveal = 3000
     for (const p of room.players.values()) {
       Object.assign(p, { body: [], collected: false, used: false, boostedUntil: 0 });
     }
-    for (const p of room.players.values()) {
-      if (!p.online) continue;
-      spawn(room, p);
-      const [x,y] = p.body[0];
-      room.stars.push({ x: x + 5 * p.dir[0], y: y + (y < HEIGHT / 2 ? 2 : -2) });
+    const online = [...room.players.values()].filter(p => p.online);
+    for (const p of online) spawn(room, p);
+    const coinCount = Math.max(1, Math.floor(online.length / 2));
+    if (coinCount === 1) {
+      // Share the central four cells instead of favoring a fixed spawn slot.
+      room.stars.push({ x: WIDTH / 2 - randomInt(2), y: HEIGHT / 2 - randomInt(2) });
+    } else {
+      // Two contested lanes. Alternate the one-tile advantage each rush.
+      const offset = ((room.index + 1) / QUESTIONS_PER_RUSH) % 2;
+      const x = Math.floor(WIDTH / 3);
+      const y = HEIGHT / 2 - 1 + offset;
+      room.stars.push({ x, y }, { x: WIDTH - 1 - x, y: HEIGHT - 1 - y });
     }
   }
 
@@ -151,7 +158,7 @@ function createGame({ preview = 3000, skills = 5000, race = 15000, reveal = 3000
   function checkShellHits(shell, players, now) {
     for (const p of players) {
       if (p.id === shell.launcher) continue;
-      const touching = p.body.some(([x,y]) => x === shell.tileX && y === shell.tileY);
+      const touching = p.body.some(([x,y]) => x === shell.x && y === shell.y);
       if (!touching) shell.contacts.delete(p.id);
       else if (!shell.contacts.has(p.id)) {
         shell.contacts.add(p.id);
@@ -165,19 +172,17 @@ function createGame({ preview = 3000, skills = 5000, race = 15000, reveal = 3000
     const players = [...room.players.values()].filter(p => p.online);
     for (const p of players) if (!p.body.length && now >= p.respawn) spawn(room, p);
     for (const shell of room.shells) {
-      const hitX = shell.x + shell.dx < 0 || shell.x + shell.dx > WIDTH - 1;
-      const hitY = shell.y + shell.dy < 0 || shell.y + shell.dy > HEIGHT - 1;
-      if (hitX) shell.dx *= -1;
-      if (hitY) shell.dy *= -1;
-      if (hitX || hitY) shell.launcher = null;
-      shell.x += shell.dx;
-      shell.y += shell.dy;
-      // Keep collision checks on the last fully reached tile between centers.
-      if (Number.isInteger(shell.x)) {
-        shell.tileX = shell.x;
-        shell.tileY = shell.y;
+      // Check each tile so a fast shell cannot skip a collision or a wall.
+      for (let i = 0; i < SHELL_STEPS_PER_TICK; i++) {
+        const hitX = shell.x + shell.dx < 0 || shell.x + shell.dx >= WIDTH;
+        const hitY = shell.y + shell.dy < 0 || shell.y + shell.dy >= HEIGHT;
+        if (hitX) shell.dx *= -1;
+        if (hitY) shell.dy *= -1;
+        if (hitX || hitY) shell.launcher = null;
+        shell.x += shell.dx;
+        shell.y += shell.dy;
+        checkShellHits(shell, players, now);
       }
-      checkShellHits(shell, players, now);
     }
     step(room, players, now, false);
     if (room.phase === 'reveal') return;
@@ -334,8 +339,7 @@ function createGame({ preview = 3000, skills = 5000, race = 15000, reveal = 3000
         // Fire forward at 45 degrees, angling toward the center on the other axis.
         const dx = player.dir[0] || (x < WIDTH / 2 ? 1 : -1);
         const dy = player.dir[1] || (y < HEIGHT / 2 ? 1 : -1);
-        room.shells.push({ x, y, tileX: x, tileY: y, dx: dx * SHELL_STEP, dy: dy * SHELL_STEP,
-          launcher: player.id, contacts: new Set() });
+        room.shells.push({ x, y, dx, dy, launcher: player.id, contacts: new Set() });
       } else if (player.skill === 'speed') player.boostedUntil = now + 1000;
       player.skill = null;
       player.used = true;
