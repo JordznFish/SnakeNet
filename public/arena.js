@@ -25,7 +25,7 @@ function createArena(board, demo) {
   const mix = (a,b,t) => a + (b-a)*t;
   const center = n => (n+.5)*30;
   function update(old, next) {
-    const sameRound = old && old.round === next.round && old.pin === next.pin && next.phase !== 'finished';
+    const sameRound = old && old.round === next.round && old.rush === next.rush && old.pin === next.pin && next.phase !== 'finished';
     if (!sameRound) bursts = [];
     previous = sameRound ? old : null;
     current = next;
@@ -154,13 +154,6 @@ function createArena(board, demo) {
     c.fillText(item.label,cx,y-39,w-16);
   }
 
-  // A two-tile step can hit a wall halfway through and return to the same coordinate.
-  function shellAxis(from, to, size, t) {
-    if (from !== to) return mix(from, to, t);
-    const wall = from === 1 ? 0 : from === size-2 ? size-1 : from;
-    return mix(from, wall, 1-Math.abs(2*t-1));
-  }
-
   function paint(now) {
     const time = reduced.matches ? 0 : now;
     if (screenName === 'home') {
@@ -182,10 +175,7 @@ function createArena(board, demo) {
       for (const p of current.players) snake(c,p,previous?.players.find(o=>o.id===p.id),t,time);
       current.shells.forEach((s,i) => {
         const old = previous?.shells[i] ?? s;
-        const moving = old.x !== s.x || old.y !== s.y;
-        const x = moving ? shellAxis(old.x,s.x,current.width,t) : s.x;
-        const y = moving ? shellAxis(old.y,s.y,current.height,t) : s.y;
-        drawToken(c,'shell',center(x),center(y),30);
+        drawToken(c,'shell',center(mix(old.x,s.x,t)),center(mix(old.y,s.y,t)),30);
       });
       bursts = bursts.filter(b => now-b.at < 420);
       for (const b of bursts) {
